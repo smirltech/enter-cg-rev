@@ -155,6 +155,7 @@ class _GameScreenState extends State<GameScreen> {
                     won: engine.userWonHand,
                     gameOver: session.table.isGameOver,
                     points: engine.handPoints,
+                    rankingGain: engine.rankingGain,
                     myScore: session.table.myScore,
                     oppScore: session.table.oppScore,
                     limit: session.table.maxScore,

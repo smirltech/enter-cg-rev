@@ -107,7 +107,8 @@ class _English extends Texts {
   @override
   String get eraseText =>
       'Your scores and finished games will be erased. The level and the score '
-      'to reach will go back to their starting values.';
+      'to reach will go back to their starting values. Your ranking points are '
+      'kept.';
   @override
   String get erase => 'Erase';
   @override
@@ -115,6 +116,13 @@ class _English extends Texts {
   @override
   String get erased => 'Scores erased';
 
+  @override
+  String get ranking => 'Ranking points';
+  @override
+  String rankingText(int factor) =>
+      'At your level, the points you win count × $factor.';
+  @override
+  String rankingGain(int points) => 'Ranking: +$points';
   @override
   String get finishedGames => 'Finished games';
   @override
@@ -269,6 +277,11 @@ class _English extends Texts {
       'A joker is worth 50 points, an eight 25, and a jack, queen or king 10. '
           'The other cards are worth their number.',
     ),
+    (
+      'The ranking',
+      'The points you win are multiplied by the level: 1 for Novice, 2 for '
+          'Beginner, and so on up to 7 for Legend.',
+    ),
   ];
 
   @override
@@ -296,7 +309,9 @@ class _English extends Texts {
   @override
   String get privacyText =>
       'The game works without the Internet and collects no data. Your scores, '
-      'settings and photo stay on your phone.';
+      'settings and photo are kept on your phone. Android may put a copy in the '
+      'backup of your Google account.\n'
+      'Full text: github.com/smirltech/enter-cg-rev, file PRIVACY.md.';
   @override
   String get licences => 'Licences';
 }

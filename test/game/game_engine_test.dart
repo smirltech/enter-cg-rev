@@ -219,12 +219,28 @@ void main() {
     e.playUserCard(c(103));
     expect(e.phase, Phase.handOver);
     expect(e.table.myScore, 85);
+    expect(e.rankingGain, 85);
     expect(e.table.wins, 0);
     e
       ..closeHand()
       ..startHand();
     expect(e.phase, Phase.userTurn);
     expect(e.table.myScore, 85);
+  });
+
+  test('points count more in the ranking against a stronger computer', () {
+    final table = TableState()..level = AiLevel.legend;
+    engineWith(
+      mine: [103],
+      theirs: [208],
+      top: 105,
+      table: table,
+    ).playUserCard(c(103));
+    expect(table.rankingPoints, 175);
+    table.reset();
+    expect(table.rankingPoints, 175);
+    final old = table.toJson()..remove('rankingPoints');
+    expect(TableState.fromJson(old).rankingPoints, 0);
   });
 
   test('reaching the limit ends the game and records it', () {

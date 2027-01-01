@@ -57,6 +57,11 @@ against the same opponent. Over 700 to 10,000 hands of 7 cards each against
 "Avancé", the average result per hand was -32.5, -19.3, -5.7, +0.9, +2.5, +11.0
 and +19.7 points, from Novice to Légende.
 
+## Ranking points
+
+The points won in a hand are multiplied by the level, from 1 for Novice to 7 for
+Légende, and added to a total that only grows. It is meant for a leaderboard.
+
 ## Card packs
 
 Chosen in the options: "Casino" (a public domain deck), "Grands signes" (big
@@ -144,3 +149,13 @@ still experimental and its authors advise against using it in production.
 - A drawn card that fits can be played at once.
 - The look of the table can be changed.
 - The game exists in French and English, with an "À propos" page.
+
+## Google Play
+
+- `flutter build appbundle --release --target-platform android-arm64` makes the
+  file to send. It is signed with the upload key when `android/key.properties`
+  and the keystore it names are there. They are never in this repository.
+- `store/` holds the icon, the banner, the screenshots and the texts of the
+  listing. `node tool/store/art.js` draws the icon and the banner, and
+  `node tool/store/shots.js` takes the screenshots from a web build.
+- The privacy policy is `PRIVACY.md`.

@@ -67,6 +67,9 @@ abstract class Texts {
   String get erased;
 
   // Scores
+  String get ranking;
+  String rankingText(int factor);
+  String rankingGain(int points);
   String get finishedGames;
   String get noGame;
   String noGameText(int limit);

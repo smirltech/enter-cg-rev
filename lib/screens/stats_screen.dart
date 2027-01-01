@@ -15,11 +15,16 @@ class StatsScreen extends StatelessWidget {
     final results = table.results.reversed.toList();
     return ClothScreen(
       title: tr.scores,
-      child: results.isEmpty && table.wins + table.losses == 0
+      child:
+          results.isEmpty &&
+              table.rankingPoints == 0 &&
+              table.wins + table.losses == 0
           ? _empty()
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
               children: [
+                _ranking(),
+                const SizedBox(height: 14),
                 _summary(),
                 const SizedBox(height: 24),
                 if (results.isNotEmpty) ...[
@@ -55,6 +60,37 @@ class StatsScreen extends StatelessWidget {
           tr.noGameText(table.maxScore),
           textAlign: TextAlign.center,
           style: Fonts.body(16, color: Palette.cardDim),
+        ),
+      ],
+    ),
+  );
+
+  Widget _ranking() => Well(
+    child: Row(
+      spacing: 12,
+      children: [
+        const Icon(Icons.leaderboard_rounded, size: 40, color: Palette.gold),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr.ranking, style: Fonts.display(18)),
+              Text(
+                tr.rankingText(table.level.rankingFactor),
+                style: Fonts.body(14, color: Palette.cardDim),
+              ),
+            ],
+          ),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 120),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${table.rankingPoints}',
+              style: Fonts.display(34, color: Palette.gold),
+            ),
+          ),
         ),
       ],
     ),

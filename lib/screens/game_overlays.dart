@@ -244,6 +244,7 @@ class HandOverPanel extends StatelessWidget {
     required this.won,
     required this.gameOver,
     required this.points,
+    required this.rankingGain,
     required this.myScore,
     required this.oppScore,
     required this.limit,
@@ -254,6 +255,9 @@ class HandOverPanel extends StatelessWidget {
   final bool won;
   final bool gameOver;
   final int points;
+
+  /// Zero when the computer won.
+  final int rankingGain;
   final int myScore;
   final int oppScore;
   final int limit;
@@ -276,6 +280,12 @@ class HandOverPanel extends StatelessWidget {
             textAlign: TextAlign.center,
             style: Fonts.body(18, strong: true),
           ),
+          if (rankingGain > 0)
+            Text(
+              tr.rankingGain(rankingGain),
+              textAlign: TextAlign.center,
+              style: Fonts.body(15, color: Palette.cardDim),
+            ),
           const SizedBox(height: 16),
           _score(tr.you, myScore),
           const SizedBox(height: 8),

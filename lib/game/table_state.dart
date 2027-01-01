@@ -34,11 +34,13 @@ class TableState {
     ..myTurn = json['myTurn'] as bool
     ..level = AiLevel.values[json['level'] as int]
     // Tables saved before version 4.2 have no pack, and before 4.4 no backdrop,
-    // before 4.5 no table, and before 4.6 no language.
+    // before 4.5 no table, before 4.6 no language,
+    // and before 4.7 no ranking points.
     ..cardPack = CardPack.values[json['cardPack'] as int? ?? 0]
     ..backdrop = Backdrop.values[json['backdrop'] as int? ?? 0]
     ..look = TableLook.values[json['look'] as int? ?? 0]
     ..language = Language.values[json['language'] as int? ?? 0]
+    ..rankingPoints = json['rankingPoints'] as int? ?? 0
     ..maxScore = json['maxScore'] as int
     ..wins = json['wins'] as int
     ..losses = json['losses'] as int
@@ -75,6 +77,10 @@ class TableState {
   int losses = 0;
   int myScore = 0;
   int oppScore = 0;
+
+  /// Every point ever won, multiplied by [AiLevel.rankingFactor]. It only
+  /// grows, to compare players on a leaderboard.
+  int rankingPoints = 0;
   double musicVolume = 0.5;
   double clickVolume = 0.7;
   List<GameResult> results = [];
@@ -95,7 +101,7 @@ class TableState {
       : results.reduce((a, b) => b.diff < a.diff ? b : a);
 
   /// Clears scores and statistics, and restores the default level and limit.
-  /// Volumes, looks and the language are kept.
+  /// Volumes, looks, the language and the ranking points are kept.
   void reset() {
     myTurn = false;
     level = AiLevel.rookie;
@@ -111,6 +117,7 @@ class TableState {
     'backdrop': backdrop.index,
     'look': look.index,
     'language': language.index,
+    'rankingPoints': rankingPoints,
     'maxScore': maxScore,
     'wins': wins,
     'losses': losses,

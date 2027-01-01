@@ -6,7 +6,7 @@ import '../widgets/palette.dart';
 import 'title_screen.dart';
 
 /// The same as in `pubspec.yaml`, which a test checks.
-const appVersion = '4.6.0';
+const appVersion = '4.7.0';
 
 /// The game, who made it, and what it owes to others.
 class AboutScreen extends StatelessWidget {

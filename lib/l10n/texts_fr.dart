@@ -107,7 +107,8 @@ class _French extends Texts {
   @override
   String get eraseText =>
       'Vos scores et vos parties terminées seront effacés. Le niveau et le '
-      'score à atteindre reprendront leur valeur de départ.';
+      'score à atteindre reprendront leur valeur de départ. Vos points de '
+      'classement sont gardés.';
   @override
   String get erase => 'Effacer';
   @override
@@ -115,6 +116,13 @@ class _French extends Texts {
   @override
   String get erased => 'Scores effacés';
 
+  @override
+  String get ranking => 'Points de classement';
+  @override
+  String rankingText(int factor) =>
+      'À votre niveau, vos points gagnés comptent × $factor.';
+  @override
+  String rankingGain(int points) => 'Classement : +$points';
   @override
   String get finishedGames => 'Parties terminées';
   @override
@@ -231,7 +239,7 @@ class _French extends Texts {
       'Glissez une carte sur la pile. Elle doit avoir la même couleur ou la '
           'même valeur que celle du dessus. Si vous ne pouvez rien poser, '
           'touchez la pioche : vous prenez une carte. Si elle convient, elle '
-          'se lève : touchez « Jouer » pour la poser, ou « Passer » pour la '
+          'se lève : touchez «\u00a0Jouer\u00a0» pour la poser, ou «\u00a0Passer\u00a0» pour la '
           'garder. Sinon, votre tour se termine.',
     ),
   ];
@@ -259,17 +267,22 @@ class _French extends Texts {
     (
       'Passer',
       'Après avoir posé une carte, rien ne vous oblige à continuer. Touchez '
-          '« Passer » pour garder les autres cartes et laisser la main.',
+          '«\u00a0Passer\u00a0» pour garder les autres cartes et laisser la main.',
     ),
     (
       'Préparer son tour',
       "Touchez vos cartes dans l'ordre voulu. Chacune se lève et montre son "
-          'numéro. Touchez « Jouer » pour les poser.',
+          'numéro. Touchez «\u00a0Jouer\u00a0» pour les poser.',
     ),
     (
       'Les points',
       'Un joker vaut 50 points, un huit 25, un valet, une dame ou un roi 10. '
           'Les autres cartes valent leur chiffre.',
+    ),
+    (
+      'Le classement',
+      'Les points que vous gagnez sont multipliés par le niveau : 1 pour '
+          'Novice, 2 pour Débutant, et ainsi de suite jusqu’à 7 pour Légende.',
     ),
   ];
 
@@ -299,7 +312,9 @@ class _French extends Texts {
   @override
   String get privacyText =>
       'Le jeu fonctionne sans Internet et ne recueille aucune donnée. Vos '
-      'scores, vos réglages et votre photo restent sur votre téléphone.';
+      'scores, vos réglages et votre photo sont gardés sur votre téléphone. Android '
+      'peut en mettre une copie dans la sauvegarde de votre compte Google.\n'
+      'Texte complet : github.com/smirltech/enter-cg-rev, fichier PRIVACY.md.';
   @override
   String get licences => 'Licences';
 }

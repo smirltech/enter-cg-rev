@@ -17,6 +17,9 @@ enum AiLevel {
   const AiLevel(this.startingHand);
 
   final int startingHand;
+
+  /// Points won against a stronger computer count more in the ranking.
+  int get rankingFactor => index + 1;
 }
 
 /// The computer player. No level ever sees the player's cards.

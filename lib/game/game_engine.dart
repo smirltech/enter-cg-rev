@@ -78,6 +78,9 @@ class GameEngine {
   /// Points won in the hand that just ended.
   int handPoints = 0;
 
+  /// What that hand added to the ranking points of the user.
+  int rankingGain = 0;
+
   /// Cards chosen by the user, in the order they will be played.
   final List<PlayingCard> selection = [];
 
@@ -109,7 +112,7 @@ class GameEngine {
     followRank = null;
     drawnCard = null;
     penaltyLeft = 0;
-    handPoints = 0;
+    handPoints = rankingGain = 0;
     clearSelection();
     _missingSuit = _missingRank = null;
     _userNewCards = 0;
@@ -473,6 +476,8 @@ class GameEngine {
     table.myScore += mine;
     table.oppScore += theirs;
     handPoints = mine + theirs;
+    rankingGain = userWonHand ? mine * table.level.rankingFactor : 0;
+    table.rankingPoints += rankingGain;
     if (userWonHand && table.myScore >= table.maxScore) table.wins++;
     if (!userWonHand && table.oppScore >= table.maxScore) table.losses++;
     phase = Phase.handOver;
