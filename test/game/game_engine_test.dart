@@ -6,6 +6,7 @@ import 'package:enter_cg/game/backdrop.dart';
 import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
 import 'package:enter_cg/game/hand_simulator.dart';
+import 'package:enter_cg/game/language.dart';
 import 'package:enter_cg/game/playing_card.dart';
 import 'package:enter_cg/game/table_look.dart';
 import 'package:enter_cg/game/table_state.dart';
@@ -260,6 +261,7 @@ void main() {
       ..cardPack = CardPack.large
       ..backdrop = Backdrop.night
       ..look = TableLook.raffia
+      ..language = Language.english
       ..maxScore = 450
       ..results = [const GameResult(id: 1, user: 0, comp: 310)];
     final copy = TableState.fromJson(
@@ -273,8 +275,10 @@ void main() {
     final old = TableState().toJson()
       ..remove('cardPack')
       ..remove('backdrop')
-      ..remove('look');
+      ..remove('look')
+      ..remove('language');
     expect(TableState.fromJson(old).cardPack, CardPack.casino);
+    expect(TableState.fromJson(old).language, Language.french);
   });
 
   group('selection', () {

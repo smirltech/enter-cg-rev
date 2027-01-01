@@ -6,23 +6,17 @@ import 'playing_card.dart';
 /// Difficulty levels. Each one has its own strategy, and fixes how many cards
 /// are dealt. They are saved by index: add new ones at the end.
 enum AiLevel {
-  rookie(3, 'Novice', 'Joue le plus souvent au hasard.'),
-  beginner(4, 'Débutant', 'Se trompe encore de temps en temps.'),
-  intermediate(5, 'Intermédiaire', 'Se débarrasse vite de ses jokers.'),
-  advanced(6, 'Avancé', 'Attaque dès que possible avec ses 10 et ses 2.'),
-  professional(
-    7,
-    'Professionnel',
-    'Attaque, et voit quand il peut finir en un tour.',
-  ),
-  master(7, 'Maître', 'Imagine la suite de la manche avant de jouer.'),
-  legend(7, 'Légende', 'Retient aussi les cartes qui vous manquent.');
+  rookie(3),
+  beginner(4),
+  intermediate(5),
+  advanced(6),
+  professional(7),
+  master(7),
+  legend(7);
 
-  const AiLevel(this.startingHand, this.label, this.description);
+  const AiLevel(this.startingHand);
 
   final int startingHand;
-  final String label;
-  final String description;
 }
 
 /// The computer player. No level ever sees the player's cards.

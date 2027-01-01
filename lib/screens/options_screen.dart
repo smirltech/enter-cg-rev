@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../game/ai.dart';
 import '../game/backdrop.dart';
 import '../game/card_pack.dart';
+import '../game/language.dart';
 import '../game/table_look.dart';
 import '../game/table_state.dart';
+import '../l10n/texts.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
 import '../table3d/card_art.dart';
@@ -53,13 +55,13 @@ class _OptionsScreenState extends State<OptionsScreen> {
         photo = await session.photos.pick();
       } catch (e) {
         debugPrint('Gallery: $e');
-        if (mounted) showToast(context, "La galerie ne s'ouvre pas.");
+        if (mounted) showToast(context, tr.galleryFailed);
         return;
       }
       if (photo == null) return;
     }
     if (!await CardArt.useBackdrop(chosen, photo: photo)) {
-      if (mounted) showToast(context, 'Cette image ne peut pas être affichée.');
+      if (mounted) showToast(context, tr.photoFailed);
       return;
     }
     if (chosen == Backdrop.photo && photo != _photo) {
@@ -75,15 +77,20 @@ class _OptionsScreenState extends State<OptionsScreen> {
     session.save();
   }
 
+  void _useLanguage(Language chosen) {
+    language.value = chosen;
+    _set(() => table.language = chosen);
+    CardArt.use(table.cardPack);
+  }
+
   Future<void> _reset() async {
     final sure = await showGeneralDialog<bool>(
       context: context,
       pageBuilder: (context, _, _) => GameDialog(
-        title: 'Tout effacer ?',
+        title: tr.eraseTitle,
         children: [
           Text(
-            'Vos scores et vos parties terminées seront effacés. Le niveau et '
-            'le score à atteindre reprendront leur valeur de départ.',
+            tr.eraseText,
             textAlign: TextAlign.center,
             style: Fonts.body(16),
           ),
@@ -91,42 +98,63 @@ class _OptionsScreenState extends State<OptionsScreen> {
           GameButton(
             look: ButtonLook.red,
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Effacer'),
+            child: Text(tr.erase),
           ),
           const SizedBox(height: 10),
           GameButton(
             look: ButtonLook.wood,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
+            child: Text(tr.cancel),
           ),
         ],
       ),
     );
     if (sure != true || !mounted) return;
     _set(table.reset);
-    showToast(context, 'Scores effacés');
+    showToast(context, tr.erased);
   }
 
   @override
   Widget build(BuildContext context) => ClothScreen(
-    title: 'Options',
+    title: tr.options,
     child: ListView(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
       children: [
-        _section('Niveau', _level()),
+        // In both languages, to be found by someone lost in the other one.
         _section(
-          'Score à atteindre',
+          'Langue / Language',
+          Row(
+            spacing: 8,
+            children: [
+              for (final l in Language.values)
+                Expanded(
+                  child: GameButton(
+                    key: ValueKey(l),
+                    look: table.language == l
+                        ? ButtonLook.gold
+                        : ButtonLook.wood,
+                    onPressed: () => _useLanguage(l),
+                    child: Text(l.label),
+                  ),
+                ),
+            ],
+          ),
+          well: false,
+        ),
+        _section(tr.levelTitle, _level()),
+        _section(
+          tr.limitTitle,
           _Stepper(
             name: 'maxScore',
             index: TableState.maxScoreChoices.indexOf(table.maxScore),
             count: TableState.maxScoreChoices.length,
             onChanged: (i) =>
                 _set(() => table.maxScore = TableState.maxScoreChoices[i]),
-            child: Text('${table.maxScore} points', style: Fonts.display(24)),
+            child: Text(tr.points(table.maxScore), style: Fonts.display(24)),
           ),
         ),
         _section(
-          'Jeu de cartes',
+          tr.packTitle,
           Row(
             spacing: 8,
             children: [
@@ -137,7 +165,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
           well: false,
         ),
         _section(
-          'Table',
+          tr.tableTitle,
           Column(
             spacing: 8,
             children: [
@@ -154,7 +182,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
           well: false,
         ),
         _section(
-          'Arrière-plan',
+          tr.backdropTitle,
           Column(
             spacing: 8,
             children: [
@@ -171,16 +199,16 @@ class _OptionsScreenState extends State<OptionsScreen> {
           well: false,
         ),
         _section(
-          'Son',
+          tr.sound,
           Column(
             children: [
-              _volume(Icons.music_note_rounded, 'Musique', table.musicVolume, (
+              _volume(Icons.music_note_rounded, tr.music, table.musicVolume, (
                 v,
               ) {
                 setState(() => table.musicVolume = v);
                 session.audio.setMusicVolume(v);
               }),
-              _volume(Icons.volume_up_rounded, 'Effets', table.clickVolume, (
+              _volume(Icons.volume_up_rounded, tr.effects, table.clickVolume, (
                 v,
               ) {
                 setState(() => table.clickVolume = v);
@@ -192,7 +220,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
         GameButton(
           look: ButtonLook.red,
           onPressed: _reset,
-          child: const Text('Effacer les scores'),
+          child: Text(tr.eraseScores),
         ),
       ],
     ),
@@ -218,7 +246,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
         count: AiLevel.values.length,
         onChanged: (i) => _set(() => table.level = AiLevel.values[i]),
         child: Text(
-          table.level.label,
+          tr.level(table.level),
           style: Fonts.display(28, color: Palette.gold),
         ),
       ),
@@ -233,7 +261,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
               Expanded(
                 child: Semantics(
                   button: true,
-                  label: level.label,
+                  label: tr.level(level),
                   selected: level == table.level,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -263,8 +291,8 @@ class _OptionsScreenState extends State<OptionsScreen> {
       ),
       const SizedBox(height: 12),
       Text(
-        '${table.level.description}\n'
-        '${table.level.startingHand} cartes au départ.',
+        '${tr.levelDetail(table.level)}\n'
+        '${tr.startingCards(table.level.startingHand)}',
         textAlign: TextAlign.center,
         style: Fonts.body(16),
       ),
@@ -273,7 +301,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
 
   Widget _packChoice(CardPack pack) => _Choice(
     key: ValueKey(pack),
-    label: pack.label,
+    label: tr.cardPack(pack),
     chosen: table.cardPack == pack,
     onTap: () {
       uiClick?.call();
@@ -288,7 +316,7 @@ class _OptionsScreenState extends State<OptionsScreen> {
 
   Widget _tableChoice(TableLook look) => _Choice(
     key: ValueKey(look),
-    label: look.label,
+    label: tr.tableLook(look),
     chosen: table.look == look,
     onTap: () {
       uiClick?.call();
@@ -308,7 +336,9 @@ class _OptionsScreenState extends State<OptionsScreen> {
     final photo = _photo;
     return _Choice(
       key: ValueKey(backdrop),
-      label: backdrop == Backdrop.photo && chosen ? 'Changer' : backdrop.label,
+      label: backdrop == Backdrop.photo && chosen
+          ? tr.changePhoto
+          : tr.backdrop(backdrop),
       chosen: chosen,
       onTap: () => _useBackdrop(backdrop),
       child: ClipRRect(
@@ -375,7 +405,8 @@ class _OptionsScreenState extends State<OptionsScreen> {
           ),
           child: Slider(
             value: value,
-            semanticFormatterCallback: (v) => '$label ${(v * 100).round()} %',
+            semanticFormatterCallback: (v) =>
+                '$label ${tr.percent((v * 100).round())}',
             onChanged: onChanged,
             onChangeEnd: (_) {
               session.save();
@@ -485,7 +516,7 @@ class _Stepper extends StatelessWidget {
       IconGameButton(
         key: Key('$name-previous'),
         icon: Icons.chevron_left_rounded,
-        label: 'Moins',
+        label: tr.less,
         onPressed: index > 0 ? () => onChanged(index - 1) : null,
       ),
       Expanded(
@@ -499,7 +530,7 @@ class _Stepper extends StatelessWidget {
       IconGameButton(
         key: Key('$name-next'),
         icon: Icons.chevron_right_rounded,
-        label: 'Plus',
+        label: tr.more,
         onPressed: index < count - 1 ? () => onChanged(index + 1) : null,
       ),
     ],

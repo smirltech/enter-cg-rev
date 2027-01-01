@@ -1,6 +1,7 @@
 import 'ai.dart';
 import 'backdrop.dart';
 import 'card_pack.dart';
+import 'language.dart';
 import 'table_look.dart';
 
 /// Result of one finished game (first player to reach the score limit).
@@ -33,10 +34,11 @@ class TableState {
     ..myTurn = json['myTurn'] as bool
     ..level = AiLevel.values[json['level'] as int]
     // Tables saved before version 4.2 have no pack, and before 4.4 no backdrop,
-    // and before 4.5 no table.
+    // before 4.5 no table, and before 4.6 no language.
     ..cardPack = CardPack.values[json['cardPack'] as int? ?? 0]
     ..backdrop = Backdrop.values[json['backdrop'] as int? ?? 0]
     ..look = TableLook.values[json['look'] as int? ?? 0]
+    ..language = Language.values[json['language'] as int? ?? 0]
     ..maxScore = json['maxScore'] as int
     ..wins = json['wins'] as int
     ..losses = json['losses'] as int
@@ -67,6 +69,7 @@ class TableState {
   CardPack cardPack = CardPack.casino;
   Backdrop backdrop = Backdrop.garden;
   TableLook look = TableLook.green;
+  Language language = Language.french;
   int maxScore = 300;
   int wins = 0;
   int losses = 0;
@@ -92,7 +95,7 @@ class TableState {
       : results.reduce((a, b) => b.diff < a.diff ? b : a);
 
   /// Clears scores and statistics, and restores the default level and limit.
-  /// Volumes, the card pack, the backdrop and the table are kept.
+  /// Volumes, looks and the language are kept.
   void reset() {
     myTurn = false;
     level = AiLevel.rookie;
@@ -107,6 +110,7 @@ class TableState {
     'cardPack': cardPack.index,
     'backdrop': backdrop.index,
     'look': look.index,
+    'language': language.index,
     'maxScore': maxScore,
     'wins': wins,
     'losses': losses,

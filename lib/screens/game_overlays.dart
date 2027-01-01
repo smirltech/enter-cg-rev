@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/playing_card.dart';
+import '../l10n/texts.dart';
 import '../table3d/components.dart';
 import '../widgets/game_ui.dart';
 import '../widgets/palette.dart';
@@ -92,7 +93,7 @@ class CardCount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: '$count cartes',
+    label: tr.cards(count),
     excludeSemantics: true,
     child: Container(
       padding: const EdgeInsets.fromLTRB(8, 3, 11, 3),
@@ -123,12 +124,8 @@ class TurnSign extends StatelessWidget {
   final int? followRank;
 
   String get _text => switch (followRank) {
-    null when drawn => 'Jouez-la ou passez',
-    null => 'À vous de jouer',
-    11 => 'Encore un valet ?',
-    12 => 'Encore une dame ?',
-    13 => 'Encore un roi ?',
-    final rank => 'Encore un $rank ?',
+    null => drawn ? tr.playOrKeep : tr.yourTurn,
+    final rank => tr.another(rank),
   };
 
   @override
@@ -155,7 +152,7 @@ class PlayButton extends StatelessWidget {
     onPressed: onPressed,
     height: 46,
     padding: const EdgeInsets.symmetric(horizontal: 26),
-    child: Text(count == 1 ? 'Jouer' : 'Jouer ($count)'),
+    child: Text(tr.playSelection(count)),
   );
 }
 
@@ -190,16 +187,9 @@ class SuitChooser extends StatelessWidget {
 
   final ValueChanged<int> onChosen;
 
-  static const _names = {
-    Suit.heart: 'Cœur',
-    Suit.diamond: 'Carreau',
-    Suit.club: 'Trèfle',
-    Suit.spade: 'Pique',
-  };
-
   @override
   Widget build(BuildContext context) => GameDialog(
-    title: 'Choisissez la couleur',
+    title: tr.chooseSuit,
     children: [
       for (final row in const [
         [Suit.heart, Suit.diamond],
@@ -237,7 +227,7 @@ class SuitChooser extends StatelessWidget {
           children: [
             Expanded(child: SuitIcon(suit)),
             Text(
-              _names[suit]!,
+              tr.suit(suit),
               style: Fonts.display(17, color: suitColor(suit)),
             ),
           ],
@@ -275,27 +265,27 @@ class HandOverPanel extends StatelessWidget {
     children: [
       GameDialog(
         title: switch ((gameOver, won)) {
-          (true, true) => 'Partie gagnée !',
-          (true, false) => 'Partie perdue',
-          (false, true) => 'Manche gagnée !',
-          (false, false) => 'Manche perdue',
+          (true, true) => tr.wonGame,
+          (true, false) => tr.lostGame,
+          (false, true) => tr.wonHand,
+          (false, false) => tr.lostHand,
         },
         children: [
           Text(
-            won ? 'Vous gagnez $points points' : "L'ordi gagne $points points",
+            won ? tr.youWin(points) : tr.computerWins(points),
             textAlign: TextAlign.center,
             style: Fonts.body(18, strong: true),
           ),
           const SizedBox(height: 16),
-          _score('Vous', myScore),
+          _score(tr.you, myScore),
           const SizedBox(height: 8),
-          _score('Ordi', oppScore),
+          _score(tr.computer, oppScore),
           const SizedBox(height: 20),
           GameButton(
             onPressed: onContinue,
             height: 58,
             child: Text(
-              gameOver ? 'Nouvelle partie' : 'Manche suivante',
+              gameOver ? tr.newGame : tr.nextHand,
               style: Fonts.display(23, color: Palette.ink),
             ),
           ),
@@ -304,7 +294,7 @@ class HandOverPanel extends StatelessWidget {
             look: ButtonLook.wood,
             height: 48,
             onPressed: onQuit,
-            child: const Text('Menu'),
+            child: Text(tr.menu),
           ),
         ],
       ),
@@ -402,28 +392,28 @@ class PausePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GameDialog(
-    title: 'Pause',
+    title: tr.pause,
     children: [
       GameButton(
         onPressed: onResume,
         height: 58,
-        child: Text('Reprendre', style: Fonts.display(23, color: Palette.ink)),
+        child: Text(tr.resume, style: Fonts.display(23, color: Palette.ink)),
       ),
       const SizedBox(height: 10),
       GameButton(
         look: ButtonLook.wood,
         onPressed: onHelp,
-        child: const Text('Règles du jeu'),
+        child: Text(tr.rules),
       ),
       const SizedBox(height: 10),
       GameButton(
         look: ButtonLook.red,
         onPressed: onQuit,
-        child: const Text('Quitter la manche'),
+        child: Text(tr.quitHand),
       ),
       const SizedBox(height: 12),
       Text(
-        'Vos points sont gardés, mais cette manche sera redistribuée.',
+        tr.quitHandText,
         textAlign: TextAlign.center,
         style: Fonts.body(14, color: Palette.cardDim),
       ),

@@ -2,6 +2,7 @@ import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_engine.dart';
+import '../l10n/texts.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
 import '../table3d/table_game.dart';
@@ -44,17 +45,17 @@ class _GameScreenState extends State<GameScreen> {
       onSound: session.audio.play,
       onDrawRefused: () => _tell(
         engine.drawnCard != null
-            ? 'Jouez la carte piochée, ou passez.'
+            ? tr.drawnCardOnly
             : engine.followRank != null
-            ? 'Ajoutez une carte de même valeur, ou passez.'
-            : 'Vous pouvez jouer une carte de votre main.',
+            ? tr.sameRankOnly
+            : tr.cannotDraw,
       ),
       onSelectRefused: () => _tell(
         engine.drawnCard != null
-            ? 'Jouez la carte piochée, ou passez.'
+            ? tr.drawnCardOnly
             : engine.selection.isEmpty
-            ? 'Cette carte ne peut pas être jouée.'
-            : 'Cette carte ne peut pas suivre.',
+            ? tr.cannotPlay
+            : tr.cannotFollow,
       ),
     );
   }
@@ -195,14 +196,14 @@ class _GameScreenState extends State<GameScreen> {
           children: [
             IconGameButton(
               icon: Icons.pause_rounded,
-              label: 'Pause',
+              label: tr.pause,
               onPressed: () => _pause(true),
             ),
             Expanded(
               child: PlayerBar(
                 icon: Icons.smart_toy_rounded,
-                name: 'Ordi',
-                detail: table.level.label,
+                name: tr.computer,
+                detail: tr.level(table.level),
                 score: table.oppScore,
                 limit: table.maxScore,
                 active: switch (engine.phase) {
@@ -223,7 +224,7 @@ class _GameScreenState extends State<GameScreen> {
         bottom: insets.bottom + 6,
         child: PlayerBar(
           icon: Icons.person_rounded,
-          name: 'Vous',
+          name: tr.you,
           score: table.myScore,
           limit: table.maxScore,
           active: switch (engine.phase) {
@@ -274,7 +275,7 @@ class _GameScreenState extends State<GameScreen> {
                           look: ButtonLook.wood,
                           height: 46,
                           onPressed: game.release,
-                          child: const Text('Passer'),
+                          child: Text(tr.pass),
                         ),
                     ],
                   ),
@@ -293,7 +294,7 @@ class _GameScreenState extends State<GameScreen> {
     child: visible
         ? IconGameButton(
             icon: icon,
-            label: right ? 'Cartes suivantes' : 'Cartes précédentes',
+            label: right ? tr.nextCards : tr.previousCards,
             onPressed: () => game.rotateHand(right: right),
           )
         : null,

@@ -64,6 +64,11 @@ signs, four colours, effects written on the cards) and "Original". Sources are
 in `assets/images/CREDITS.md`. The typefaces are Lilita One and Nunito, both under
 the SIL Open Font License.
 
+## Languages
+
+French by default, or English, chosen at the top of the options. All the texts
+are in `lib/l10n`.
+
 ## Tables
 
 Six looks, in the options: casino green, midnight blue, royal red, art deco
@@ -138,3 +143,4 @@ still experimental and its authors advise against using it in production.
 - New sounds and music.
 - A drawn card that fits can be played at once.
 - The look of the table can be changed.
+- The game exists in French and English, with an "À propos" page.

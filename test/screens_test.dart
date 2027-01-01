@@ -1,13 +1,17 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:enter_cg/game/ai.dart';
 import 'package:enter_cg/game/backdrop.dart';
 import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
+import 'package:enter_cg/game/language.dart';
 import 'package:enter_cg/game/playing_card.dart';
 import 'package:enter_cg/game/table_look.dart';
 import 'package:enter_cg/game/table_state.dart';
+import 'package:enter_cg/l10n/texts.dart';
 import 'package:enter_cg/main.dart';
+import 'package:enter_cg/screens/about_screen.dart';
 import 'package:enter_cg/screens/game_overlays.dart';
 import 'package:enter_cg/screens/game_screen.dart';
 import 'package:enter_cg/screens/options_screen.dart';
@@ -98,11 +102,24 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  for (final size in const [Size(320, 568), Size(360, 740), Size(800, 1280)]) {
-    testWidgets('all screens fit on $size', (tester) async {
+  for (final (size, spoken) in const [
+    (Size(320, 568), Language.french),
+    (Size(320, 568), Language.english),
+    (Size(360, 740), Language.french),
+    (Size(800, 1280), Language.english),
+  ]) {
+    testWidgets('all screens fit on $size in ${spoken.label}', (tester) async {
       phone(tester, size);
+      language.value = spoken;
+      addTearDown(() => language.value = Language.french);
       await tester.pumpWidget(EnterCgApp(session: session()));
-      for (final label in ['Scores', 'Options', 'Règles', 'Jouer']) {
+      for (final label in [
+        tr.scores,
+        tr.options,
+        tr.rulesShort,
+        tr.about,
+        tr.play,
+      ]) {
         await tester.tap(find.text(label));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
@@ -561,6 +578,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: OptionsScreen(session: s)));
     for (final look in TableLook.values) {
       await tester.scrollUntilVisible(find.byKey(ValueKey(look)), 200);
+      await tester.ensureVisible(find.byKey(ValueKey(look)));
+      await tester.pump();
       await tester.tap(find.byKey(ValueKey(look)));
       await tester.pump(const Duration(milliseconds: 300));
       expect(s.table.look, look);
@@ -568,5 +587,42 @@ void main() {
       expect(TableArt.image.width, 1300);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('the language changes at once, and is remembered', (
+    tester,
+  ) async {
+    phone(tester);
+    addTearDown(() => language.value = Language.french);
+    final s = session();
+    await tester.pumpWidget(EnterCgApp(session: s));
+    expect(find.text('Jouer'), findsOneWidget);
+    await tester.tap(find.text('Options'));
+    await settleScreen(tester);
+    await tester.tap(find.text('English'));
+    await settleScreen(tester);
+    expect(find.text('Score to reach'), findsOneWidget);
+    expect(s.table.language, Language.english);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await settleScreen(tester);
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Novice level'), findsOneWidget);
+
+    await tester.tap(find.text('About'));
+    await settleScreen(tester);
+    expect(find.text('Francis Nduba Numbi'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Licences'), 300);
+    await settleScreen(tester);
+    await tester.tap(find.text('Licences'));
+    await settleScreen(tester);
+    expect(find.byType(LicensePage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('the About page shows the version of the app', () {
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      contains('version: $appVersion+'),
+    );
   });
 }

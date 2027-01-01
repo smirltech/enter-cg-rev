@@ -70,11 +70,11 @@ Future<void> main() async {
       final opponent = opponents[o];
       final r = await Isolate.run(() => measure(level, opponent, hands, o));
       cells[level]![o] =
-          '${opponent.label}: ${(r.wins * 100).toStringAsFixed(1)} % '
+          '${opponent.name}: ${(r.wins * 100).toStringAsFixed(1)} % '
           '${r.points.toStringAsFixed(1)} pts (${r.slowest} ms)';
     }
   }
 
   await Future.wait([for (var i = 0; i < 4; i++) worker()]);
-  cells.forEach((l, c) => print('${l.label.padRight(14)} ${c.join(' | ')}'));
+  cells.forEach((l, c) => print('${l.name.padRight(14)} ${c.join(' | ')}'));
 }

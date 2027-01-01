@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../game/table_state.dart';
+import '../l10n/texts.dart';
 import '../widgets/game_ui.dart';
 import '../widgets/palette.dart';
 
@@ -13,7 +14,7 @@ class StatsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final results = table.results.reversed.toList();
     return ClothScreen(
-      title: 'Scores',
+      title: tr.scores,
       child: results.isEmpty && table.wins + table.losses == 0
           ? _empty()
           : ListView(
@@ -22,7 +23,7 @@ class StatsScreen extends StatelessWidget {
                 _summary(),
                 const SizedBox(height: 24),
                 if (results.isNotEmpty) ...[
-                  Text('Parties terminées', style: Fonts.display(22)),
+                  Text(tr.finishedGames, style: Fonts.display(22)),
                   const SizedBox(height: 10),
                   Well(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -49,14 +50,9 @@ class StatsScreen extends StatelessWidget {
       spacing: 10,
       children: [
         const Icon(Icons.emoji_events_rounded, size: 84, color: Palette.gold),
+        Text(tr.noGame, textAlign: TextAlign.center, style: Fonts.display(24)),
         Text(
-          'Aucune partie terminée',
-          textAlign: TextAlign.center,
-          style: Fonts.display(24),
-        ),
-        Text(
-          'Jouez jusqu’à ce qu’un joueur atteigne ${table.maxScore} points. '
-          'Le résultat apparaîtra ici.',
+          tr.noGameText(table.maxScore),
           textAlign: TextAlign.center,
           style: Fonts.body(16, color: Palette.cardDim),
         ),
@@ -72,24 +68,24 @@ class StatsScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: _Number('${table.wins}', 'Gagnées')),
+              Expanded(child: _Number('${table.wins}', tr.won)),
               Expanded(
                 child: _Number(
-                  '${table.winPercent} %',
-                  'Réussite',
+                  tr.percent(table.winPercent),
+                  tr.success,
                   color: Palette.gold,
                   size: 46,
                 ),
               ),
-              Expanded(child: _Number('${table.losses}', 'Perdues')),
+              Expanded(child: _Number('${table.losses}', tr.lost)),
             ],
           ),
           const SizedBox(height: 12),
           ScoreBar(value: table.winPercent / 100, height: 14),
           if (best != null && worst != null) ...[
             const SizedBox(height: 14),
-            _line('Meilleur résultat', best),
-            _line('Moins bon résultat', worst),
+            _line(tr.bestResult, best),
+            _line(tr.worstResult, worst),
           ],
         ],
       ),
@@ -103,7 +99,7 @@ class StatsScreen extends StatelessWidget {
         Expanded(
           child: Text(label, style: Fonts.body(16, color: Palette.cardDim)),
         ),
-        Text('${r.user} à ${r.comp}', style: Fonts.display(18)),
+        Text(tr.result(r.user, r.comp), style: Fonts.display(18)),
       ],
     ),
   );
@@ -145,7 +141,6 @@ class _Game extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final won = result.diff > 0;
-    final percent = result.percent;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
@@ -161,18 +156,17 @@ class _Game extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  won ? 'Gagnée' : 'Perdue',
+                  won ? tr.gameWon : tr.gameLost,
                   style: Fonts.body(16, strong: true),
                 ),
                 Text(
-                  'Partie ${result.id}, écart ${result.diff}'
-                  '${percent == null ? '' : ' ($percent %)'}',
+                  tr.gameLine(result),
                   style: Fonts.body(14, color: Palette.cardDim),
                 ),
               ],
             ),
           ),
-          Text('${result.user} à ${result.comp}', style: Fonts.display(22)),
+          Text(tr.result(result.user, result.comp), style: Fonts.display(22)),
         ],
       ),
     );

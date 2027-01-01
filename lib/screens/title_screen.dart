@@ -2,11 +2,13 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/texts.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
 import '../table3d/menu_scene.dart';
 import '../widgets/game_ui.dart';
 import '../widgets/palette.dart';
+import 'about_screen.dart';
 import 'game_screen.dart';
 import 'help_screen.dart';
 import 'options_screen.dart';
@@ -94,14 +96,16 @@ class _TitleScreenState extends State<TitleScreen> {
                             child: Column(
                               children: [
                                 Text(
-                                  'Jouer',
+                                  tr.play,
                                   style: Fonts.display(34, color: Palette.ink),
                                 ),
                                 Text(
                                   started
-                                      ? 'Vous ${table.myScore}, '
-                                            'Ordi ${table.oppScore}'
-                                      : 'Niveau ${table.level.label}',
+                                      ? tr.runningScore(
+                                          table.myScore,
+                                          table.oppScore,
+                                        )
+                                      : tr.levelLine(table.level),
                                   style: Fonts.body(
                                     15,
                                     color: Palette.ink,
@@ -113,22 +117,27 @@ class _TitleScreenState extends State<TitleScreen> {
                           ),
                         ),
                         Row(
-                          spacing: 10,
+                          spacing: 8,
                           children: [
                             _second(
                               Icons.emoji_events_rounded,
-                              'Scores',
+                              tr.scores,
                               () => StatsScreen(table: table),
                             ),
                             _second(
                               Icons.tune_rounded,
-                              'Options',
+                              tr.options,
                               () => OptionsScreen(session: session),
                             ),
                             _second(
                               Icons.menu_book_rounded,
-                              'Règles',
+                              tr.rulesShort,
                               () => const HelpScreen(),
+                            ),
+                            _second(
+                              Icons.info_rounded,
+                              tr.about,
+                              () => const AboutScreen(),
                             ),
                           ],
                         ),
@@ -150,7 +159,7 @@ class _TitleScreenState extends State<TitleScreen> {
           look: ButtonLook.wood,
           height: 74,
           radius: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 5),
           onPressed: () => _open(screen()),
           child: Column(
             spacing: 2,

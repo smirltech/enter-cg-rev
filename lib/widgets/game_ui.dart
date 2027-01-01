@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/texts.dart';
 import 'palette.dart';
 
 /// Played by every button. Set once by the app.
@@ -291,7 +292,7 @@ class ClothScreen extends StatelessWidget {
                   children: [
                     IconGameButton(
                       icon: Icons.arrow_back_rounded,
-                      label: 'Retour',
+                      label: tr.back,
                       look: ButtonLook.gold,
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show decodeImageFromList;
 import '../game/backdrop.dart';
 import '../game/card_pack.dart';
 import '../game/playing_card.dart';
+import '../l10n/texts.dart';
 
 /// The pictures drawn in the 3D scene.
 abstract final class CardArt {
@@ -43,9 +44,12 @@ abstract final class CardArt {
   /// are ready.
   static Future<void> use(CardPack chosen) async {
     pack = chosen;
-    final loaded = await _asset(chosen.sheet);
-    // Another pack may have been chosen in the meantime.
-    if (pack != chosen) return loaded.dispose();
+    final asset = chosen.sheetIn(language.value);
+    final loaded = await _asset(asset);
+    // Another pack or language may have been chosen in the meantime.
+    if (pack != chosen || chosen.sheetIn(language.value) != asset) {
+      return loaded.dispose();
+    }
     sheet?.dispose();
     sheet = loaded;
   }

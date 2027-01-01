@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'game/backdrop.dart';
+import 'game/language.dart';
+import 'l10n/texts.dart';
 import 'screens/title_screen.dart';
 import 'services/game_audio.dart';
 import 'services/photo_store.dart';
@@ -30,6 +32,7 @@ Future<void> main() async {
   final store = TableStore();
   final audio = DeviceAudio();
   final table = await store.load();
+  language.value = table.language;
   final photos = PhotoStore();
   await CardArt.load(table.cardPack);
   final shown = await CardArt.useBackdrop(
@@ -84,7 +87,15 @@ class _EnterCgAppState extends State<EnterCgApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: language,
+    builder: (_, shown, _) => _app(shown),
+  );
+
+  Widget _app(Language shown) => MaterialApp(
+    locale: Locale(shown.code),
+    supportedLocales: [for (final l in Language.values) Locale(l.code)],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     title: 'Enter CG',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
