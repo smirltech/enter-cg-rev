@@ -33,7 +33,7 @@ Made with Flutter 3.50.4.
 flutter pub get
 flutter run
 flutter test
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 ```
 
 The release build is signed with the debug key. Before publishing on a store,
