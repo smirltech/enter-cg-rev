@@ -1,4 +1,4 @@
-package fnn.smirl.cardgame
+package com.smirltech.entercg
 
 import android.os.Bundle
 import android.view.WindowManager

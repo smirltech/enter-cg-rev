@@ -14,7 +14,7 @@ val uploadKey = Properties().apply {
 }
 
 android {
-    namespace = "fnn.smirl.cardgame"
+    namespace = "com.smirltech.entercg"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "fnn.smirl.cardgame"
+        applicationId = "com.smirltech.entercg"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

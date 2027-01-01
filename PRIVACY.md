@@ -3,7 +3,7 @@
 *[English below](#enter-cg-privacy-policy)*
 
 En vigueur depuis le 1er janvier 2027. Ce texte concerne le jeu Android
-**Enter CG** (`fnn.smirl.cardgame`), développé par Francis Nduba Numbi.
+**Enter CG** (`com.smirltech.entercg`), développé par Francis Nduba Numbi.
 
 **Le jeu ne recueille et ne partage aucune donnée.** Il fonctionne sans
 Internet, sans compte, sans publicité et sans outil de mesure.
@@ -33,7 +33,7 @@ Play, ou [ouvrez un message ici](https://github.com/smirltech/enter-cg-rev/issue
 # Enter CG: privacy policy
 
 In force since 1 January 2027. This text is about the Android game **Enter CG**
-(`fnn.smirl.cardgame`), developed by Francis Nduba Numbi.
+(`com.smirltech.entercg`), developed by Francis Nduba Numbi.
 
 **The game collects and shares no data.** It works without the Internet, without
 an account, without ads and without analytics.
