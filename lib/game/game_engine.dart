@@ -19,6 +19,9 @@ enum Phase {
   /// The computer draws one card because it cannot play.
   oppDrawing,
 
+  /// The computer looks at the card it drew, which it may play.
+  oppChoosing,
+
   /// The computer draws the cards imposed by the user.
   oppPenalty,
 
@@ -58,6 +61,10 @@ class GameEngine {
   /// After a card that should end the turn, while the same player holds others
   /// of that rank: they may add those, or release the hand.
   int? followRank;
+
+  /// The card just drawn, when it fits: its player may play it at once, or keep
+  /// it and end the turn. No other card can be played instead.
+  PlayingCard? drawnCard;
 
   /// Whether the player whose turn it is has already played during this turn.
   bool _hasPlayed = false;
@@ -100,6 +107,7 @@ class GameEngine {
     movingCard = null;
     requestedSuit = null;
     followRank = null;
+    drawnCard = null;
     penaltyLeft = 0;
     handPoints = 0;
     clearSelection();
@@ -120,7 +128,10 @@ class GameEngine {
 
   bool canPlay(PlayingCard card) => phase == Phase.userTurn && _fitsNow(card);
 
-  bool _fitsNow(PlayingCard card) => followRank == null
+  bool _fitsNow(PlayingCard card) =>
+      (drawnCard == null || card == drawnCard) && _fitsPile(card);
+
+  bool _fitsPile(PlayingCard card) => followRank == null
       ? card.canBePlayedOn(
           rank: validRank,
           suit: validSuit,
@@ -128,18 +139,18 @@ class GameEngine {
         )
       : card.rank == followRank;
 
-  /// Once a card is played, the user may keep the others for later.
+  /// Once a card is played or drawn, the user may keep the others for later.
   bool get canRelease =>
-      phase == Phase.userTurn &&
-      !isPlayingSelection &&
-      _hasPlayed &&
-      myHand.any(_fitsNow);
+      phase == Phase.userTurn && !isPlayingSelection && _mayRelease(myHand);
+
+  bool _mayRelease(List<PlayingCard> hand) =>
+      (_hasPlayed || drawnCard != null) && hand.any(_fitsNow);
 
   /// Ends the user's turn.
   void release() {
     if (!canRelease) return;
     clearSelection();
-    _endUserTurn();
+    drawnCard != null ? _passToComputer() : _endUserTurn();
   }
 
   void _endUserTurn() {
@@ -155,6 +166,7 @@ class GameEngine {
   bool get canDraw =>
       phase == Phase.userTurn &&
       followRank == null &&
+      drawnCard == null &&
       !myHand.any(
         (c) =>
             c.suit == validSuit ||
@@ -269,15 +281,25 @@ class GameEngine {
       case Phase.oppPlaying:
         _finishComputerPlay();
       case Phase.oppDrawing:
-        _draw(oppHand);
-        _passToUser();
+        if (_drawForChoice(oppHand)) {
+          phase = Phase.oppChoosing;
+        } else {
+          _passToUser();
+        }
+      case Phase.oppChoosing:
+        _computerPlays();
       case Phase.oppPenalty:
         _draw(oppHand);
         if (--penaltyLeft == 0) _giveTurnToUser();
       case Phase.userDrawing:
         _userNewCards++;
-        _draw(myHand);
-        _passToComputer();
+        if (_drawForChoice(myHand)) {
+          _giveTurnToUser();
+          // Raised, ready to be played.
+          selection.add(drawnCard!);
+        } else {
+          _passToComputer();
+        }
       case Phase.userPenalty:
         _userNewCards++;
         _draw(myHand);
@@ -313,12 +335,23 @@ class GameEngine {
         : myHand.add(myHand.removeAt(0));
   }
 
+  /// Draws one card into [hand]. Returns whether it can be played at once.
+  bool _drawForChoice(List<PlayingCard> hand) {
+    final before = hand.length;
+    _draw(hand);
+    if (hand.length == before || !_fitsPile(hand.first)) return false;
+    drawnCard = hand.first;
+    return true;
+  }
+
   void _passToUser() {
+    drawnCard = null;
     _hasPlayed = false;
     _giveTurnToUser();
   }
 
   void _passToComputer() {
+    drawnCard = null;
     _hasPlayed = false;
     _computerPlays();
   }
@@ -354,7 +387,8 @@ class GameEngine {
     otherCount: other.length,
     discard: [for (final c in discard.reversed) c.id],
     followRank: followRank,
-    mayRelease: _hasPlayed && hand.any(_fitsNow),
+    drawn: drawnCard?.id,
+    mayRelease: _mayRelease(hand),
     missingSuit: missingSuit,
     missingRank: missingRank,
     otherNewCards: otherNewCards,
@@ -365,7 +399,7 @@ class GameEngine {
     final view = _computerView;
     final card = Ai.choose(view, table.level, _random);
     if (card == null && view.mayRelease) {
-      _endComputerTurn();
+      drawnCard != null ? _passToUser() : _endComputerTurn();
       return;
     }
     if (card == null) {
@@ -415,6 +449,7 @@ class GameEngine {
     validSuit = card.suit;
     requestedSuit = null;
     followRank = null;
+    drawnCard = null;
     _hasPlayed = true;
   }
 

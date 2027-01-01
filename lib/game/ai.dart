@@ -36,6 +36,10 @@ abstract final class Ai {
 
   /// The card to play, or null to draw or, if allowed, to end the turn.
   static PlayingCard? choose(TableView view, AiLevel level, Random random) {
+    final drawn = view.drawn;
+    if (drawn != null && level.index < AiLevel.master.index) {
+      return random.nextDouble() < _mistakes(level) ? null : _card(drawn);
+    }
     final follow = view.followRank;
     if (follow != null && level.index < AiLevel.master.index) {
       return random.nextDouble() < _mistakes(level)

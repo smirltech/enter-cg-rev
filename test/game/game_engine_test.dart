@@ -7,6 +7,7 @@ import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
 import 'package:enter_cg/game/hand_simulator.dart';
 import 'package:enter_cg/game/playing_card.dart';
+import 'package:enter_cg/game/table_look.dart';
 import 'package:enter_cg/game/table_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,14 +120,97 @@ void main() {
     expect(e.phase, isIn([Phase.oppPlaying, Phase.oppDrawing]));
   });
 
-  test('drawing one card passes the turn', () {
-    final e = engineWith(mine: [412], theirs: [213, 313], top: 105);
-    expect(e.drawForUser(), isTrue);
-    e.completeStep();
-    expect(e.myHand, hasLength(2));
-    expect(e.phase, Phase.oppDrawing);
-    e.completeStep();
-    expect(e.phase, Phase.userTurn);
+  group('drawing', () {
+    /// The user has nothing to play; [next] are the next cards of the deck.
+    GameEngine drawing(List<int> next, {List<int> theirs = const [213, 313]}) {
+      final e = engineWith(mine: [412, 409], theirs: theirs, top: 105);
+      final wanted = cards(next);
+      e.deck
+        ..removeWhere(wanted.contains)
+        ..insertAll(0, wanted);
+      return e;
+    }
+
+    test('a card that does not fit passes the turn', () {
+      final e = drawing([207, 306]);
+      expect(e.drawForUser(), isTrue);
+      e.completeStep();
+      expect(e.myHand, hasLength(3));
+      expect(e.phase, Phase.oppDrawing);
+      e.completeStep();
+      expect(e.oppHand, hasLength(3));
+      expect(e.phase, Phase.userTurn);
+      expect(e.drawnCard, isNull);
+      expect(e.canRelease, isFalse);
+    });
+
+    test('a card that fits is ready to be played', () {
+      final e = drawing([109])
+        ..drawForUser()
+        ..completeStep();
+      expect(e.phase, Phase.userTurn);
+      expect(e.selection, [c(109)]);
+      expect(e.canDraw, isFalse);
+      expect(e.canPlay(c(412)), isFalse);
+      // The other 9 may go with it.
+      expect(e.toggleSelection(c(409)), isTrue);
+      e
+        ..playNextSelected()
+        ..playNextSelected();
+      expect(e.discard.take(2), cards([409, 109]));
+      expect(e.myHand, [c(412)]);
+      expect(e.phase, isNot(Phase.userTurn));
+    });
+
+    test('a card that fits may be kept', () {
+      final e = drawing([109])
+        ..drawForUser()
+        ..completeStep();
+      expect(e.canRelease, isTrue);
+      e.release();
+      expect(e.myHand, hasLength(3));
+      expect(e.discard, hasLength(1));
+      expect(e.drawnCard, isNull);
+      expect(e.phase, isIn([Phase.oppPlaying, Phase.oppDrawing]));
+    });
+
+    test('a drawn eight asks for a suit', () {
+      final e = drawing([208])
+        ..drawForUser()
+        ..completeStep()
+        ..playNextSelected();
+      expect(e.phase, Phase.choosingSuit);
+    });
+
+    test('keeping a card on a starting eight asks for no suit', () {
+      final e = engineWith(mine: [412], theirs: [213], top: 108);
+      e.deck
+        ..remove(c(103))
+        ..insert(0, c(103));
+      e
+        ..drawForUser()
+        ..completeStep()
+        ..release();
+      expect(e.phase, isNot(Phase.choosingSuit));
+    });
+
+    test('the computer plays what it draws too', () {
+      for (final level in AiLevel.values.skip(2).take(3)) {
+        final e = drawing([207, 109])..table.level = level;
+        e
+          ..drawForUser()
+          ..completeStep()
+          ..completeStep();
+        expect(e.phase, Phase.oppChoosing);
+        expect(e.oppHand, contains(c(109)));
+        e.completeStep();
+        expect(e.movingCard, c(109));
+        e.completeStep();
+        expect(e.discard.first, c(109));
+        expect(e.oppHand, hasLength(2));
+        expect(e.phase, Phase.userTurn);
+      }
+    });
   });
 
   test('the winner of a hand scores the cards left to the other', () {
@@ -175,6 +259,7 @@ void main() {
       ..level = AiLevel.legend
       ..cardPack = CardPack.large
       ..backdrop = Backdrop.night
+      ..look = TableLook.raffia
       ..maxScore = 450
       ..results = [const GameResult(id: 1, user: 0, comp: 310)];
     final copy = TableState.fromJson(
@@ -187,7 +272,8 @@ void main() {
   test('a table saved before the card packs still opens', () {
     final old = TableState().toJson()
       ..remove('cardPack')
-      ..remove('backdrop');
+      ..remove('backdrop')
+      ..remove('look');
     expect(TableState.fromJson(old).cardPack, CardPack.casino);
   });
 

@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../game/ai.dart';
 import '../game/backdrop.dart';
 import '../game/card_pack.dart';
+import '../game/table_look.dart';
 import '../game/table_state.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
 import '../table3d/card_art.dart';
+import '../table3d/table_art.dart';
 import '../widgets/game_ui.dart';
 import '../widgets/palette.dart';
 import '../widgets/toast.dart';
@@ -130,6 +132,23 @@ class _OptionsScreenState extends State<OptionsScreen> {
             children: [
               for (final pack in CardPack.values)
                 Expanded(child: _packChoice(pack)),
+            ],
+          ),
+          well: false,
+        ),
+        _section(
+          'Table',
+          Column(
+            spacing: 8,
+            children: [
+              for (var i = 0; i < TableLook.values.length; i += 3)
+                Row(
+                  spacing: 8,
+                  children: [
+                    for (final look in TableLook.values.skip(i).take(3))
+                      Expanded(child: _tableChoice(look)),
+                  ],
+                ),
             ],
           ),
           well: false,
@@ -267,6 +286,23 @@ class _OptionsScreenState extends State<OptionsScreen> {
     ),
   );
 
+  Widget _tableChoice(TableLook look) => _Choice(
+    key: ValueKey(look),
+    label: look.label,
+    chosen: table.look == look,
+    onTap: () {
+      uiClick?.call();
+      TableArt.look = look;
+      _set(() => table.look = look);
+    },
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(7),
+      child: RepaintBoundary(
+        child: CustomPaint(painter: _TableCorner(look), size: Size.infinite),
+      ),
+    ),
+  );
+
   Widget _backdropChoice(Backdrop backdrop) {
     final chosen = table.backdrop == backdrop;
     final photo = _photo;
@@ -350,6 +386,27 @@ class _OptionsScreenState extends State<OptionsScreen> {
       ),
     ],
   );
+}
+
+/// A corner of the table, seen from above.
+class _TableCorner extends CustomPainter {
+  const _TableCorner(this.look);
+
+  final TableLook look;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 3.1;
+    canvas
+      ..drawRect(Offset.zero & size, Paint()..color = Palette.wellEdge)
+      ..clipRect(Offset.zero & size)
+      ..scale(scale)
+      ..translate(-TableArt.bounds.left + 0.12, -TableArt.bounds.top + 0.12);
+    TableArt.paint(canvas, look);
+  }
+
+  @override
+  bool shouldRepaint(_TableCorner old) => old.look != look;
 }
 
 /// A picture to choose among others.

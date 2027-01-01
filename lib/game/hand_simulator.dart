@@ -13,6 +13,7 @@ class TableView {
     required this.otherCount,
     required this.discard,
     this.followRank,
+    this.drawn,
     this.mayRelease = false,
     this.missingSuit,
     this.missingRank,
@@ -32,12 +33,17 @@ class TableView {
   /// that rank: only those can be added.
   final int? followRank;
 
+  /// The card just drawn, if it fits: only this one can be played.
+  final int? drawn;
+
   /// Whether the turn can be ended without playing.
   final bool mayRelease;
 
-  bool allows(int card) => followRank == null
-      ? fits(card, suit, rank, requested: suitWasRequested)
-      : rankOf(card) == followRank;
+  bool allows(int card) =>
+      (drawn == null || card == drawn) &&
+      (followRank == null
+          ? fits(card, suit, rank, requested: suitWasRequested)
+          : rankOf(card) == followRank);
 
   /// Top of the pile the last time the other player had to draw: nothing they
   /// held then could be played on it.
@@ -245,10 +251,15 @@ class HandSimulator {
     if (options.isEmpty) return null;
     if (view.mayRelease) options.add(null);
     if (options.length == 1) return options.first;
-    return _best<int?>(
-      options,
-      (sim, card) => card == null ? sim.release() : sim.play(0, card),
-    );
+    return _best<int?>(options, (sim, card) {
+      if (card != null) {
+        sim.play(0, card);
+      } else if (view.drawn != null) {
+        sim.player = 1;
+      } else {
+        sim.release();
+      }
+    });
   }
 
   /// After an eight already on the pile.
@@ -391,8 +402,16 @@ class _Sim {
               otherCount: hands[1 - player].length,
             );
       if (card == null) {
+        final hand = hands[player];
+        final before = hand.length;
         draw(player);
-        player = 1 - player;
+        // A drawn card that fits is played at once.
+        if (hand.length > before &&
+            fits(hand.last, suit, rank, requested: requested)) {
+          play(player, hand.last);
+        } else {
+          player = 1 - player;
+        }
       } else {
         play(player, card);
       }

@@ -9,6 +9,7 @@ import '../game/playing_card.dart';
 import 'camera.dart';
 import 'card_art.dart';
 import 'pose.dart';
+import 'table_art.dart';
 import 'table_game.dart';
 
 /// Draws on the plane of [model], with y pointing down as canvases expect.
@@ -56,57 +57,23 @@ void drawBackdrop(Canvas canvas, Size size) {
 class TableTopComponent extends Component with HasGameReference<TableGame> {
   static final _plane = Pose.flat(Vector3.zero(), faceUp: true).matrix;
   static final _below = Pose.flat(Vector3(0, -0.28, 0), faceUp: true).matrix;
-
-  static RRect _shape(double inset) => RRect.fromLTRBR(
-    -3.25 + inset,
-    -4.7 + inset,
-    3.25 - inset,
-    5.2,
-    Radius.circular(1.1 - inset),
-  );
-
-  static final _side = Paint()..color = const Color(0xFF3B1F0E);
-  static final _wood = Paint()
-    ..shader = Gradient.linear(
-      const Offset(-3.25, -4.7),
-      const Offset(3.25, 3),
-      const [
-        Color(0xFFA8642F),
-        Color(0xFF7A431D),
-        Color(0xFF9A5A2A),
-        Color(0xFF6B3917),
-      ],
-      const [0, 0.35, 0.6, 1],
-    );
-  static final _groove = Paint()
-    ..color = const Color(0xFF2A1408)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.05;
-  static final _cloth = Paint()
-    ..shader = Gradient.radial(
-      const Offset(0, -0.6),
-      5.2,
-      const [Color(0xFF1F8A5B), Color(0xFF0E5A3A), Color(0xFF07331F)],
-      const [0, 0.55, 1],
-    );
-  static final _line = Paint()
-    ..color = const Color(0x55E9D8A6)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.03;
+  static final _smooth = Paint()..filterQuality = FilterQuality.medium;
 
   @override
   void render(Canvas canvas) => draw(canvas, game.camera3d);
 
   static void draw(Canvas canvas, TableCamera camera) {
+    final image = TableArt.image;
     _onPlane(canvas, camera, _below, () {
-      canvas.drawRRect(_shape(0), _side);
+      canvas.drawRRect(TableArt.shape(0), Paint()..color = TableArt.side);
     });
     _onPlane(canvas, camera, _plane, () {
-      canvas
-        ..drawRRect(_shape(0), _wood)
-        ..drawRRect(_shape(0.28), _cloth)
-        ..drawRRect(_shape(0.28), _groove)
-        ..drawRRect(_shape(0.6), _line);
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        TableArt.bounds,
+        _smooth,
+      );
     });
   }
 }

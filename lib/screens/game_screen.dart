@@ -43,12 +43,16 @@ class _GameScreenState extends State<GameScreen> {
       onChanged: _onChanged,
       onSound: session.audio.play,
       onDrawRefused: () => _tell(
-        engine.followRank != null
+        engine.drawnCard != null
+            ? 'Jouez la carte piochée, ou passez.'
+            : engine.followRank != null
             ? 'Ajoutez une carte de même valeur, ou passez.'
             : 'Vous pouvez jouer une carte de votre main.',
       ),
       onSelectRefused: () => _tell(
-        engine.selection.isEmpty
+        engine.drawnCard != null
+            ? 'Jouez la carte piochée, ou passez.'
+            : engine.selection.isEmpty
             ? 'Cette carte ne peut pas être jouée.'
             : 'Cette carte ne peut pas suivre.',
       ),
@@ -204,6 +208,7 @@ class _GameScreenState extends State<GameScreen> {
                 active: switch (engine.phase) {
                   Phase.oppPlaying ||
                   Phase.oppDrawing ||
+                  Phase.oppChoosing ||
                   Phase.userPenalty => true,
                   _ => false,
                 },
@@ -258,9 +263,13 @@ class _GameScreenState extends State<GameScreen> {
                         )
                       else if (engine.phase == Phase.userTurn)
                         IgnorePointer(
-                          child: TurnSign(followRank: engine.followRank),
+                          child: TurnSign(
+                            followRank: engine.followRank,
+                            drawn: engine.drawnCard != null,
+                          ),
                         ),
-                      if (!selecting && engine.canRelease)
+                      if (engine.canRelease &&
+                          (!selecting || engine.drawnCard != null))
                         GameButton(
                           look: ButtonLook.wood,
                           height: 46,

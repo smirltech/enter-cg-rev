@@ -9,7 +9,8 @@ table is now in 3D, made with [Flame](https://flame-engine.org).
 ## Rules
 
 Drag a card onto the pile, or tap it and press "Jouer". It must match the suit or the rank of the top card.
-Without a playable card, tap the deck to draw one, which ends your turn.
+Without a playable card, tap the deck to draw one. If it fits, play it at once or
+keep it with "Passer"; otherwise your turn ends. The computer does the same.
 
 | Card | Effect |
 | --- | --- |
@@ -53,8 +54,8 @@ Tap it again to take it out. "Jouer" then plays them one after the other.
 
 No level sees your cards. `dart run tool/level_strength.dart` measures them
 against the same opponent. Over 700 to 10,000 hands of 7 cards each against
-"Avancé", the average result per hand was -28.8, -17.1, -4.0, +0.3, +2.9, +13.8
-and +17.5 points, from Novice to Légende.
+"Avancé", the average result per hand was -32.5, -19.3, -5.7, +0.9, +2.5, +11.0
+and +19.7 points, from Novice to Légende.
 
 ## Card packs
 
@@ -62,6 +63,12 @@ Chosen in the options: "Casino" (a public domain deck), "Grands signes" (big
 signs, four colours, effects written on the cards) and "Original". Sources are
 in `assets/images/CREDITS.md`. The typefaces are Lilita One and Nunito, both under
 the SIL Open Font License.
+
+## Tables
+
+Six looks, in the options: casino green, midnight blue, royal red, art deco
+purple, raffia (after the woven cloths of the Kuba) and bare wood. They are drawn
+by `lib/table3d/table_art.dart`.
 
 ## Backgrounds
 
@@ -129,3 +136,5 @@ still experimental and its authors advise against using it in production.
 - The background can be changed, even for a picture of your own.
 - The deck ripples when touched, and stays selected until its card leaves.
 - New sounds and music.
+- A drawn card that fits can be played at once.
+- The look of the table can be changed.

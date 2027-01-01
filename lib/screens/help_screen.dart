@@ -49,8 +49,9 @@ class HelpScreen extends StatelessWidget {
           'À votre tour',
           'Glissez une carte sur la pile. Elle doit avoir la même couleur ou '
               'la même valeur que celle du dessus. Si vous ne pouvez rien '
-              'poser, touchez la pioche : vous prenez une carte et votre tour '
-              'se termine.',
+              'poser, touchez la pioche : vous prenez une carte. Si elle '
+              'convient, elle se lève : touchez « Jouer » pour la poser, ou '
+              '« Passer » pour la garder. Sinon, votre tour se termine.',
         ),
         Text('Les cartes spéciales', style: Fonts.display(22)),
         const SizedBox(height: 10),

@@ -368,6 +368,8 @@ class TableGame extends FlameGame {
         : switch (engine.phase) {
             Phase.oppPlaying => 0.97,
             Phase.oppDrawing => 0.45,
+            // The drawn card reaches the computer's hand first.
+            Phase.oppChoosing => 0.5,
             // Time to see the deck answer the touch.
             Phase.userDrawing => 0.6,
             Phase.oppPenalty || Phase.userPenalty => 0.32,

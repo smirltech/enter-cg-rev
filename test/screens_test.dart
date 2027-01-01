@@ -5,6 +5,7 @@ import 'package:enter_cg/game/backdrop.dart';
 import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
 import 'package:enter_cg/game/playing_card.dart';
+import 'package:enter_cg/game/table_look.dart';
 import 'package:enter_cg/game/table_state.dart';
 import 'package:enter_cg/main.dart';
 import 'package:enter_cg/screens/game_overlays.dart';
@@ -17,6 +18,7 @@ import 'package:enter_cg/services/game_audio.dart';
 import 'package:enter_cg/services/session.dart';
 import 'package:enter_cg/services/table_store.dart';
 import 'package:enter_cg/table3d/components.dart';
+import 'package:enter_cg/table3d/table_art.dart';
 import 'package:enter_cg/table3d/table_game.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
@@ -510,5 +512,61 @@ void main() {
     await settle(20);
     expect(ears.heard, [Sound.place, Sound.handWon]);
     expect(ears.soft, isTrue);
+  });
+
+  testWidgets('a drawn card that fits is raised, and can be kept', (
+    tester,
+  ) async {
+    phone(tester, const Size(320, 568));
+    final s = session();
+    final e = GameEngine(s.table);
+    e.myHand.add(const PlayingCard(Suit.club, 3));
+    e.oppHand.add(const PlayingCard(Suit.club, 4));
+    e.discard.add(const PlayingCard(Suit.heart, 13));
+    e.deck.addAll([for (var r = 3; r < 8; r++) PlayingCard(Suit.heart, r)]);
+    e
+      ..validRank = 13
+      ..validSuit = Suit.heart;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameScreen(session: s, engine: e),
+      ),
+    );
+    final game = tester
+        .widget<GameWidget<TableGame>>(find.byType(GameWidget<TableGame>))
+        .game!;
+    Future<void> settle(int frames) async {
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await settle(60);
+    await tester.tapAt(game.camera3d.project(TableGame.deckPose(4).position));
+    await settle(25);
+    expect(e.drawnCard, const PlayingCard(Suit.heart, 3));
+    expect(find.text('Jouer'), findsOneWidget);
+    await tester.tap(find.text('Passer'));
+    await settle(4);
+    expect(e.myHand, hasLength(2));
+    expect(e.table.myTurn, isFalse);
+    expect(tester.takeException(), isNull);
+    await settle(80);
+  });
+
+  testWidgets('every table can be chosen', (tester) async {
+    phone(tester);
+    final s = session();
+    addTearDown(() => TableArt.look = TableLook.green);
+    await tester.pumpWidget(MaterialApp(home: OptionsScreen(session: s)));
+    for (final look in TableLook.values) {
+      await tester.scrollUntilVisible(find.byKey(ValueKey(look)), 200);
+      await tester.tap(find.byKey(ValueKey(look)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(s.table.look, look);
+      expect(TableArt.look, look);
+      expect(TableArt.image.width, 1300);
+      expect(tester.takeException(), isNull);
+    }
   });
 }

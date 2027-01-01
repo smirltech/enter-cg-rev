@@ -11,6 +11,7 @@ import 'services/photo_store.dart';
 import 'services/session.dart';
 import 'services/table_store.dart';
 import 'table3d/card_art.dart';
+import 'table3d/table_art.dart';
 import 'widgets/game_ui.dart';
 
 Future<void> main() async {
@@ -39,6 +40,7 @@ Future<void> main() async {
     table.backdrop = Backdrop.garden;
     await CardArt.useBackdrop(table.backdrop);
   }
+  TableArt.look = table.look;
   runApp(
     EnterCgApp(
       session: Session(

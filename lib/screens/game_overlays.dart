@@ -97,7 +97,7 @@ class CardCount extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.fromLTRB(8, 3, 11, 3),
       decoration: BoxDecoration(
-        color: const Color(0xB307331F),
+        color: const Color(0xB30D1512),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -114,12 +114,16 @@ class CardCount extends StatelessWidget {
 
 /// Shown while the user may play.
 class TurnSign extends StatelessWidget {
-  const TurnSign({super.key, this.followRank});
+  const TurnSign({super.key, this.followRank, this.drawn = false});
+
+  /// Whether the card just drawn can be played.
+  final bool drawn;
 
   /// Set when only cards of this rank can be added.
   final int? followRank;
 
   String get _text => switch (followRank) {
+    null when drawn => 'Jouez-la ou passez',
     null => 'À vous de jouer',
     11 => 'Encore un valet ?',
     12 => 'Encore une dame ?',
@@ -131,7 +135,7 @@ class TurnSign extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
     decoration: BoxDecoration(
-      color: const Color(0xB307331F),
+      color: const Color(0xB30D1512),
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: Palette.gold, width: 2),
     ),
