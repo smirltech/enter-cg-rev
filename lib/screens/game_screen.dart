@@ -1,15 +1,15 @@
+import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_engine.dart';
-import '../game/playing_card.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
-import '../widgets/card_face.dart';
+import '../table3d/table_game.dart';
 import '../widgets/palette.dart';
 import '../widgets/toast.dart';
 import 'game_overlays.dart';
-import 'table_layout.dart';
 
+/// The Flame table, with the scores and messages over it.
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.session, this.engine});
 
@@ -22,15 +22,9 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+class _GameScreenState extends State<GameScreen> {
   late final GameEngine engine;
-  late final AnimationController _flight;
-  late TableLayout _layout;
-
-  /// The card held by the finger, and where that finger is.
-  PlayingCard? _dragged;
-  Offset _finger = Offset.zero;
+  late final TableGame game;
   int? _pointer;
 
   Session get session => widget.session;
@@ -38,128 +32,39 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
-    _flight = AnimationController(vsync: this)
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) _advance(engine.completeStep);
-      });
     session.audio.playMusic(Music.game);
     engine = widget.engine ?? (GameEngine(session.table)..startHand());
     session.save();
-    _startFlight();
+    game = TableGame(
+      engine,
+      onChanged: _onChanged,
+      onPick: () => session.audio.click(Click.pick),
+      onPlay: () => session.audio.click(Click.play),
+      onDrawRefused: () => showToast(
+        context,
+        'Vous avez un mouvement valide.',
+        long: true,
+        // Just above the user's cards, so as not to hide them.
+        bottom: game.camera3d.size.height - game.myHandTop + 40,
+      ),
+    );
   }
 
   @override
   void dispose() {
-    _flight.dispose();
     if (engine.phase == Phase.handOver) engine.closeHand();
     session.save();
     super.dispose();
   }
 
-  /// Runs a change of the game, then whatever follows from it.
-  void _advance(VoidCallback change) {
-    final before = engine.phase;
-    setState(change);
+  void _onChanged() {
+    setState(() {});
     session.save();
-    _startFlight();
-    if (engine.phase != before) {
-      session.audio.playMusic(switch (engine.phase) {
-        Phase.choosingSuit || Phase.handOver => Music.pause,
-        _ => Music.game,
-      });
-    }
+    session.audio.playMusic(switch (engine.phase) {
+      Phase.choosingSuit || Phase.handOver => Music.pause,
+      _ => Music.game,
+    });
   }
-
-  void _startFlight() {
-    final milliseconds = switch (engine.phase) {
-      Phase.oppPlaying => 550,
-      Phase.oppDrawing || Phase.userDrawing => 400,
-      Phase.oppPenalty || Phase.userPenalty => 280,
-      _ => 0,
-    };
-    if (milliseconds == 0) return;
-    _flight
-      ..duration = Duration(milliseconds: milliseconds)
-      ..forward(from: 0);
-  }
-
-  void _onDown(PointerDownEvent event) {
-    if (_pointer != null || engine.phase != Phase.userTurn) return;
-    _pointer = event.pointer;
-    final visible = engine.myHand.take(TableLayout.handSize).toList();
-    // The last cards are drawn over the first ones.
-    for (var i = visible.length - 1; i >= 0; i--) {
-      if (_layout.myCard(i).contains(event.localPosition)) {
-        setState(() {
-          _dragged = visible[i];
-          _finger = event.localPosition;
-        });
-        session.audio.click(Click.pick);
-        return;
-      }
-    }
-  }
-
-  void _onMove(PointerMoveEvent event) {
-    if (event.pointer != _pointer || _dragged == null) return;
-    setState(() => _finger = event.localPosition);
-  }
-
-  void _onUp(PointerUpEvent event) {
-    if (event.pointer != _pointer) return;
-    _pointer = null;
-    final card = _dragged;
-    final at = event.localPosition;
-
-    if (card != null) {
-      final onPile = _layout
-          .draggedCard(at)
-          .overlaps(_layout.discardCard(engine.discard.length - 1));
-      if (onPile && engine.canPlay(card)) {
-        session.audio.click(Click.play);
-        _advance(() {
-          _dragged = null;
-          engine.playUserCard(card);
-        });
-      } else {
-        setState(() => _dragged = null);
-      }
-    } else if (_layout
-        .deckCard(0)
-        .expandToInclude(_layout.deckCard(engine.deck.length))
-        .contains(at)) {
-      if (engine.canDraw) {
-        session.audio.click(Click.pick);
-        _advance(engine.drawForUser);
-      } else {
-        showToast(
-          context,
-          'Vous avez un mouvement valide.',
-          long: true,
-          // Just above the user's cards, so as not to hide them.
-          bottom: _layout.size.height - _layout.myCountTop + 8,
-        );
-      }
-    } else if (engine.myHand.length > TableLayout.handSize) {
-      if (_layout.nextArrow.inflate(8).contains(at)) {
-        setState(() => engine.rotateHand(right: true));
-      } else if (_layout.previousArrow.inflate(8).contains(at)) {
-        setState(() => engine.rotateHand(right: false));
-      }
-    }
-  }
-
-  void _onCancel(PointerCancelEvent event) {
-    if (event.pointer != _pointer) return;
-    _pointer = null;
-    setState(() => _dragged = null);
-  }
-
-  void _nextHand() => _advance(() {
-    engine
-      ..closeHand()
-      ..startHand();
-  });
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -168,46 +73,45 @@ class _GameScreenState extends State<GameScreen>
       child: LayoutBuilder(
         builder: (context, box) {
           final insets = MediaQuery.viewPaddingOf(context);
-          _layout = TableLayout(
-            box.biggest,
-            top: insets.top,
-            bottom: insets.bottom,
-          );
+          game.bottomMargin = 42 + insets.bottom;
+          game.camera3d.resize(box.biggest);
           return Stack(
             children: [
               Positioned.fill(
-                child: Image.asset(
-                  'assets/images/flower_menubackground.png',
-                  fit: BoxFit.fill,
+                child: Listener(
+                  onPointerDown: (e) {
+                    if (_pointer != null) return;
+                    _pointer = e.pointer;
+                    game.pointerDown(e.localPosition);
+                  },
+                  onPointerMove: (e) {
+                    if (e.pointer == _pointer) {
+                      game.pointerMove(e.localPosition);
+                    }
+                  },
+                  onPointerUp: (e) {
+                    if (e.pointer != _pointer) return;
+                    _pointer = null;
+                    game.pointerUp(e.localPosition);
+                  },
+                  onPointerCancel: (e) {
+                    if (e.pointer != _pointer) return;
+                    _pointer = null;
+                    game.pointerCancel();
+                  },
+                  child: GameWidget(game: game),
                 ),
               ),
-              ..._scores(),
+              ..._scores(box.biggest, insets),
               if (engine.phase == Phase.handOver)
                 Center(
                   child: HandOverPanel(
                     message: _handOverMessage,
-                    onContinue: _nextHand,
-                  ),
-                )
-              else ...[
-                Positioned.fill(
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: _onDown,
-                    onPointerMove: _onMove,
-                    onPointerUp: _onUp,
-                    onPointerCancel: _onCancel,
-                    child: Stack(children: _table()),
+                    onContinue: game.nextHand,
                   ),
                 ),
-                if (engine.phase == Phase.choosingSuit)
-                  Positioned.fill(
-                    child: SuitChooser(
-                      onChosen: (suit) =>
-                          _advance(() => engine.requestSuit(suit)),
-                    ),
-                  ),
-              ],
+              if (engine.phase == Phase.choosingSuit)
+                Positioned.fill(child: SuitChooser(onChosen: game.chooseSuit)),
             ],
           );
         },
@@ -227,12 +131,15 @@ class _GameScreenState extends State<GameScreen>
         : 'Ordi obtient ${engine.handPoints} points!';
   }
 
-  List<Widget> _scores() {
+  List<Widget> _scores(Size size, EdgeInsets insets) {
     final table = session.table;
-    final scale = _layout.textScale;
-    final top = _layout.top;
-    final bottom = _layout.bottom + 8;
+    // Shrinks the texts a little on narrow phones so that they do not overlap.
+    final scale = (size.width / 400).clamp(0.7, 1.2);
+    final top = insets.top;
+    final bottom = insets.bottom + 8;
     Widget chip(String text) => ScoreChip(text, scale: scale);
+    final showArrows = engine.myHand.length > TableGame.handSize;
+
     return [
       Positioned(
         left: 5,
@@ -271,84 +178,50 @@ class _GameScreenState extends State<GameScreen>
         bottom: bottom,
         child: chip('Score Limite: ${table.maxScore}'),
       ),
-    ];
-  }
-
-  List<Widget> _table() {
-    final oppCount = engine.oppHand.length;
-    final discard = engine.discard;
-    final pile = _layout.discardCard(discard.length - 1);
-    final requested = engine.requestedSuit;
-    final visible = engine.myHand.take(TableLayout.handSize).toList();
-    final scale = _layout.textScale;
-
-    return [
-      for (var i = 0; i < oppCount; i++)
-        _card(_layout.oppCard(i, oppCount), null),
-      for (var i = 0; i < engine.deck.length; i++)
-        _card(_layout.deckCard(i), null),
-      for (var i = 0; i < discard.length; i++)
-        _card(_layout.discardCard(i), discard[discard.length - 1 - i]),
-      if (requested != null)
-        Positioned(
-          left: pile.center.dx - 15,
-          top: pile.top - 35,
-          width: 30,
-          height: 30,
-          child: SuitIcon(requested),
-        ),
-      for (final (i, card) in visible.indexed)
-        if (card != _dragged)
-          _card(_layout.myCard(i), card, key: ValueKey('hand-${card.id}')),
-      if (engine.myHand.length > TableLayout.handSize) ...[
-        Positioned.fromRect(
-          rect: _layout.nextArrow,
-          child: Image.asset('assets/images/arrow_next.png'),
-        ),
-        Positioned.fromRect(
-          rect: _layout.previousArrow,
-          child: Image.asset('assets/images/arrow_prev.png'),
-        ),
-      ],
-      Positioned(
-        left: 25,
-        top: _layout.top + 38,
-        child: CardCount(oppCount, scale: scale),
-      ),
       Positioned(
         left: 0,
         right: 0,
-        top: _layout.myCountTop,
-        child: Center(child: CardCount(engine.myHand.length, scale: scale)),
-      ),
-      if (_flying case (final from, final to))
-        AnimatedBuilder(
-          animation: _flight,
-          builder: (_, _) => _card(
-            Rect.lerp(from, to, Curves.easeInOut.transform(_flight.value))!,
-            engine.movingCard,
-          ),
+        top: game.oppCountPosition.dy,
+        child: IgnorePointer(
+          child: Center(child: CardCount(engine.oppHand.length, scale: scale)),
         ),
-      if (_dragged case final card?) _card(_layout.draggedCard(_finger), card),
+      ),
+      Positioned(
+        left: 10,
+        right: 10,
+        top: game.myHandTop - 42,
+        height: 36,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _arrow('arrow_prev', showArrows, right: false),
+            IgnorePointer(
+              child: Row(
+                spacing: 8,
+                children: [
+                  CardCount(engine.myHand.length, scale: scale),
+                  if (engine.phase == Phase.userTurn) chip('Votre Tour'),
+                ],
+              ),
+            ),
+            _arrow('arrow_next', showArrows, right: true),
+          ],
+        ),
+      ),
     ];
   }
 
-  /// Start and end of the card in motion, if any.
-  (Rect, Rect)? get _flying {
-    final count = engine.oppHand.length;
-    final deck = _layout.deckCard(engine.deck.length);
-    final opponent = _layout.oppCard(0, count);
-    return switch (engine.phase) {
-      Phase.oppPlaying => (
-        opponent,
-        _layout.discardCard(engine.discard.length),
-      ),
-      Phase.oppDrawing || Phase.oppPenalty => (deck, opponent),
-      Phase.userDrawing || Phase.userPenalty => (deck, _layout.myCard(0)),
-      _ => null,
-    };
-  }
-
-  Widget _card(Rect rect, PlayingCard? card, {Key? key}) =>
-      Positioned.fromRect(key: key, rect: rect, child: CardFace(card));
+  Widget _arrow(String image, bool visible, {required bool right}) =>
+      IgnorePointer(
+        ignoring: !visible,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => game.rotateHand(right: right),
+          child: SizedBox(
+            width: 48,
+            height: 36,
+            child: visible ? Image.asset('assets/images/$image.png') : null,
+          ),
+        ),
+      );
 }

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 abstract final class Palette {
   static const chipFill = Color(0xCC89A8A2);
   static const buttonFill = Color(0xCCFFFFFF);
-  static const panelFill = Color(0x77FFFFFF);
+  static const panelFill = Color(0xCCFFFFFF);
   static const white = Color(0xFFFFFFFF);
   static const red = Color(0xFFFF0000);
   static const blue = Color(0xFF0000FF);

@@ -8,7 +8,7 @@ import 'screens/title_screen.dart';
 import 'services/game_audio.dart';
 import 'services/session.dart';
 import 'services/table_store.dart';
-import 'widgets/card_face.dart';
+import 'table3d/card_art.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +23,7 @@ Future<void> main() async {
   }
   final store = TableStore();
   final audio = DeviceAudio();
-  await CardSheet.load();
+  await CardArt.load();
   final table = await store.load();
   runApp(
     EnterCgApp(

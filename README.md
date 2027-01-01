@@ -3,7 +3,8 @@
 A card game inspired by Crazy Eights, one player against the computer. This is
 the Flutter version of the Android game
 [EnterCG](https://github.com/francisnnumbi/EnterCG), written in Java in 2017.
-The pictures, sounds, texts (in French) and rules come from the original.
+The pictures, sounds, texts (in French) and rules come from the original. The
+table is now in 3D, made with [Flame](https://flame-engine.org).
 
 ## Rules
 
@@ -41,9 +42,18 @@ set your own key in `android/app/build.gradle.kts`.
 ## Code
 
 - `lib/game`: rules, computer player and scores, without any drawing code
-- `lib/screens`: title, table, options and statistics
+- `lib/table3d`: the Flame game: camera, table, cards and their movements
+- `lib/screens`: title, game (scores and messages over the table), options and
+  statistics
 - `lib/services`: saving and sounds
 - `lib/widgets`: shared drawing pieces
+
+## How the 3D works
+
+Cards have a position and an orientation in space (`Pose`). `TableCamera` turns
+them into a perspective transform for the canvas, so everything runs on the
+stable Flame package, on every platform. `flame_3d` was left out because it is
+still experimental and its authors advise against using it in production.
 
 ## Differences from the Java version
 
@@ -53,6 +63,8 @@ set your own key in `android/app/build.gradle.kts`.
 - One music track plays at a time, clicks are heard every time, and the music
   volume changes at once.
 - Resetting the statistics also refreshes the level and score limit shown.
+- The table, cards and movements are in 3D, and "Votre Tour" shows when it is your
+  turn.
 - With more than seven cards, the visible ones always fit on the screen.
 - A finished game is recorded even if you leave before continuing.
 

@@ -1,0 +1,340 @@
+import 'dart:math';
+import 'dart:ui';
+
+import 'package:flame/game.dart' hide Matrix4, Vector3;
+import 'package:vector_math/vector_math_64.dart' hide Vector2;
+
+import '../game/game_engine.dart';
+import '../game/playing_card.dart';
+import 'camera.dart';
+import 'components.dart';
+import 'pose.dart';
+
+/// The 3D table, made with Flame.
+///
+/// [GameEngine] holds the rules. This class gives each card its place, lets it
+/// travel there, and tells the engine when a movement is over.
+class TableGame extends FlameGame {
+  TableGame(
+    this.engine, {
+    required this.onChanged,
+    required this.onPick,
+    required this.onPlay,
+    required this.onDrawRefused,
+  });
+
+  /// Cards visible at once in the player's hand.
+  static const handSize = 7;
+
+  /// Cards drawn one by one on top of the discard pile.
+  static const looseCards = 9;
+
+  final GameEngine engine;
+
+  /// Called after every change of the game.
+  final VoidCallback onChanged;
+  final VoidCallback onPick;
+  final VoidCallback onPlay;
+  final VoidCallback onDrawRefused;
+
+  final TableCamera camera3d = TableCamera();
+  final Map<PlayingCard, CardComponent> _cards = {};
+  final Map<PlayingCard, double> _pileRolls = {};
+  final Random _random = Random();
+
+  /// Seconds before the next automatic step.
+  double _wait = 0;
+
+  PlayingCard? _dragged;
+  Offset _finger = Offset.zero;
+  bool _deckPressed = false;
+
+  static const _thickness = 0.011;
+
+  /// Place of the [index]-th card of the deck, from the bottom.
+  static Pose deckPose(int index) =>
+      Pose.flat(Vector3(-0.78, index * _thickness, -0.5), faceUp: false);
+
+  static Pose discardPose(int index, {double roll = 0}) => Pose.flat(
+    Vector3(0.78, index * _thickness, -0.5),
+    faceUp: true,
+    roll: roll,
+  );
+
+  Pose _oppPose(int index, int count) {
+    final step = count < 2 ? 0.0 : min(0.36, 3.1 / (count - 1));
+    final offset = index - (count - 1) / 2;
+    final bend = count < 2 ? 0.0 : offset / (count - 1);
+    return Pose.looking(
+      Vector3(offset * step, 0.92 - bend * bend * 0.3, -3.55 + index * 0.012),
+      normal: Vector3(0, 0.28, -1),
+      up: Vector3(0, 1, 0),
+      roll: bend * 0.45,
+    );
+  }
+
+  Pose _myPose(int index, int count) {
+    final w = camera3d.size.width;
+    final step = w * 0.125;
+    final offset = index - (count - 1) / 2;
+    final bend = offset / 3;
+    final screen = Offset(
+      w / 2 + offset * step,
+      camera3d.size.height - bottomMargin - w * (0.2 - bend * bend * 0.035),
+    );
+    return Pose.looking(
+      camera3d.unproject(screen, 7.2 - index * 0.01),
+      normal: camera3d.forward * -1 + camera3d.up * 0.12,
+      up: camera3d.up,
+      roll: -bend * 0.14,
+    );
+  }
+
+  /// Room for the scores and the gesture bar, under the player's hand.
+  double bottomMargin = 40;
+
+  @override
+  Color backgroundColor() => const Color(0xFF2F7D22);
+
+  @override
+  Future<void> onLoad() async {
+    addAll([
+      GardenComponent()..priority = 0,
+      TableTopComponent()..priority = 1,
+      DeckComponent()..priority = 2,
+      DiscardBlockComponent()..priority = 3,
+      RequestedSuitComponent()..priority = 290,
+    ]);
+    _arrange(dealing: true);
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    camera3d.resize(Size(size.x, size.y));
+    if (isLoaded) _arrange();
+  }
+
+  /// Whether [card] lies on other cards of the discard pile.
+  bool isOnPile(PlayingCard card) {
+    final index = engine.discard.indexOf(card);
+    return index >= 0 && index < engine.discard.length - 1;
+  }
+
+  /// Deals the next hand.
+  void nextHand() {
+    for (final c in _cards.values) {
+      c.removeFromParent();
+    }
+    _cards.clear();
+    _pileRolls.clear();
+    engine
+      ..closeHand()
+      ..startHand();
+    _arrange(dealing: true);
+    onChanged();
+  }
+
+  void chooseSuit(int suit) => _change(() => engine.requestSuit(suit));
+
+  void rotateHand({required bool right}) =>
+      _change(() => engine.rotateHand(right: right));
+
+  void _change(VoidCallback change) {
+    change();
+    _arrange();
+    onChanged();
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    final dragged = _cards[_dragged];
+    if (dragged != null) {
+      final lifted = _finger - Offset(0, camera3d.size.width * 0.1);
+      dragged.follow(
+        Pose.looking(
+          camera3d.unproject(lifted, 6.6),
+          normal: camera3d.forward * -1 + Vector3(0, 0.35, 0),
+          up: camera3d.up,
+        ),
+        dt,
+      );
+    }
+    if (_wait > 0) {
+      _wait -= dt;
+      return;
+    }
+    if (_runsAlone(engine.phase)) _change(engine.completeStep);
+  }
+
+  static bool _runsAlone(Phase phase) => switch (phase) {
+    Phase.userTurn || Phase.choosingSuit || Phase.handOver => false,
+    _ => true,
+  };
+
+  /// Sends every card to its place, and decides how long to wait.
+  void _arrange({bool dealing = false}) {
+    final discard = engine.discard;
+    final mine = engine.myHand;
+    final theirs = engine.oppHand;
+    final moving = engine.movingCard;
+    final shown = <PlayingCard>{};
+
+    void place(
+      PlayingCard card,
+      Pose pose,
+      int priority, {
+      double duration = 0.42,
+      double arc = 0,
+      double delay = 0,
+    }) {
+      shown.add(card);
+      var component = _cards[card];
+      if (component == null) {
+        // New cards come out of the deck.
+        component = CardComponent(card, deckPose(engine.deck.length));
+        _cards[card] = component;
+        add(component);
+      }
+      component.priority = priority;
+      if (card == _dragged) return;
+      component.moveTo(pose, duration: duration, arc: arc, delay: delay);
+    }
+
+    double turn(int i, int player) => dealing ? (i * 2 + player) * 0.11 : 0;
+
+    // The top of the pile; the cards below are hidden by it.
+    final depth = min(discard.length, looseCards);
+    for (var i = depth - 1; i >= 0; i--) {
+      final card = discard[i];
+      final roll = _pileRolls.putIfAbsent(
+        card,
+        () => (_random.nextDouble() - 0.5) * 0.32,
+      );
+      place(
+        card,
+        discardPose(discard.length - 1 - i, roll: roll),
+        100 - i,
+        duration: 0.3,
+        delay: dealing ? (mine.length + theirs.length) * 0.11 : 0,
+      );
+    }
+    for (final (i, card) in theirs.indexed) {
+      place(
+        card,
+        _oppPose(i, theirs.length),
+        20 + i,
+        arc: dealing ? 0.5 : 0.3,
+        delay: turn(i, 1),
+      );
+    }
+    for (final (i, card) in mine.indexed) {
+      place(
+        card,
+        // Cards that do not fit wait outside, on the right.
+        i < handSize
+            ? _myPose(i, min(mine.length, handSize))
+            : _myPose(handSize + 3, handSize),
+        300 + i,
+        delay: turn(i, 0),
+      );
+    }
+    if (moving != null) {
+      final roll = _pileRolls[moving] = (_random.nextDouble() - 0.5) * 0.32;
+      place(
+        moving,
+        discardPose(discard.length, roll: roll),
+        200,
+        duration: 0.6,
+        arc: 1.2,
+        delay: 0.35,
+      );
+    }
+    _cards.removeWhere((card, component) {
+      if (shown.contains(card)) return false;
+      component.removeFromParent();
+      return true;
+    });
+    if (_dragged != null && !mine.contains(_dragged)) _dragged = null;
+
+    _wait = dealing
+        ? (mine.length + theirs.length) * 0.11 + 0.5
+        : switch (engine.phase) {
+            Phase.oppPlaying => 0.97,
+            Phase.oppDrawing || Phase.userDrawing => 0.45,
+            Phase.oppPenalty || Phase.userPenalty => 0.32,
+            _ => 0,
+          };
+  }
+
+  bool get _acceptsInput => engine.phase == Phase.userTurn && _wait <= 0;
+
+  void pointerDown(Offset at) {
+    _deckPressed = false;
+    if (!_acceptsInput) return;
+    for (final card in engine.myHand.take(handSize).toList().reversed) {
+      final component = _cards[card];
+      if (component != null && component.containsScreenPoint(at)) {
+        _dragged = card;
+        _finger = at;
+        component.priority = 900;
+        onPick();
+        return;
+      }
+    }
+    _deckPressed = _deckBounds.contains(at);
+  }
+
+  void pointerMove(Offset at) => _finger = at;
+
+  void pointerUp(Offset at) {
+    final card = _dragged;
+    _dragged = null;
+    if (card != null) {
+      final target = pileBounds;
+      final held = _cards[card]!.screenBounds;
+      final onPile = target.contains(at) || target.overlaps(held);
+      if (onPile && engine.canPlay(card)) {
+        onPlay();
+        _change(() => engine.playUserCard(card));
+      } else {
+        _arrange();
+      }
+    } else if (_deckPressed && _deckBounds.contains(at) && _acceptsInput) {
+      if (engine.canDraw) {
+        onPick();
+        _change(engine.drawForUser);
+      } else {
+        onDrawRefused();
+      }
+    }
+    _deckPressed = false;
+  }
+
+  void pointerCancel() {
+    if (_dragged == null) return;
+    _dragged = null;
+    _arrange();
+  }
+
+  Rect get pileBounds => _bounds(discardPose(engine.discard.length));
+  Rect get _deckBounds => _bounds(deckPose(engine.deck.length)).inflate(6);
+
+  Rect _bounds(Pose pose) {
+    final m = pose.matrix;
+    Offset at(double x, double y) =>
+        camera3d.project(m.transform3(Vector3(x, y, 0)));
+    return Rect.fromPoints(
+      at(-0.5, -0.725),
+      at(0.5, 0.725),
+    ).expandToInclude(Rect.fromPoints(at(-0.5, 0.725), at(0.5, -0.725)));
+  }
+
+  /// Where the screen shows the number of cards of the computer.
+  Offset get oppCountPosition => camera3d.project(Vector3(0, 0, -2.75));
+
+  /// Top of the player's hand.
+  double get myHandTop =>
+      camera3d.size.height - bottomMargin - camera3d.size.width * 0.37;
+}

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../game/playing_card.dart';
+import '../table3d/components.dart';
 import '../widgets/palette.dart';
 
 const _textShadow = [Shadow(offset: Offset(1.5, 1.5), blurRadius: 1)];
@@ -63,21 +64,33 @@ class SuitIcon extends StatelessWidget {
   final int suit;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/images/${switch (suit) {
-      Suit.heart => 'deck_heart',
-      Suit.diamond => 'deck_diamond',
-      Suit.club => 'deck_club',
-      _ => 'deck_spade',
-    }}.png',
-    fit: BoxFit.contain,
-    semanticLabel: switch (suit) {
-      Suit.heart => 'Cœurs',
-      Suit.diamond => 'Carreaux',
-      Suit.club => 'Trèfles',
-      _ => 'Piques',
-    },
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.infinite,
+    painter: _SuitPainter(suit),
+    child: Semantics(
+      label: switch (suit) {
+        Suit.heart => 'Cœurs',
+        Suit.diamond => 'Carreaux',
+        Suit.club => 'Trèfles',
+        _ => 'Piques',
+      },
+    ),
   );
+}
+
+class _SuitPainter extends CustomPainter {
+  const _SuitPainter(this.suit);
+
+  final int suit;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..translate(size.width / 2, size.height / 2)
+    ..scale(size.shortestSide)
+    ..drawPath(suitPath(suit), Paint()..color = suitColor(suit));
+
+  @override
+  bool shouldRepaint(_SuitPainter old) => old.suit != suit;
 }
 
 /// Shown after the user plays an eight.
@@ -124,7 +137,7 @@ class SuitChooser extends StatelessWidget {
                       child: Container(
                         width: 70,
                         height: 70,
-                        padding: const EdgeInsets.all(18),
+                        padding: const EdgeInsets.all(14),
                         color: Palette.white,
                         child: SuitIcon(suit),
                       ),

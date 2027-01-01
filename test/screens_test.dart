@@ -3,10 +3,12 @@ import 'package:enter_cg/game/playing_card.dart';
 import 'package:enter_cg/game/table_state.dart';
 import 'package:enter_cg/main.dart';
 import 'package:enter_cg/screens/game_screen.dart';
-import 'package:enter_cg/screens/table_layout.dart';
 import 'package:enter_cg/services/game_audio.dart';
 import 'package:enter_cg/services/session.dart';
 import 'package:enter_cg/services/table_store.dart';
+import 'package:enter_cg/table3d/components.dart';
+import 'package:enter_cg/table3d/table_game.dart';
+import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,27 +84,48 @@ void main() {
       ),
     );
 
-    final layout = TableLayout(const Size(400, 800));
-    Future<void> drag(int index) async {
-      final from = layout.myCard(index).topLeft + const Offset(20, 60);
-      await tester.dragFrom(from, layout.discardCard(0).center - from);
+    final game = tester
+        .widget<GameWidget<TableGame>>(find.byType(GameWidget<TableGame>))
+        .game!;
+    Future<void> settle([int frames = 60]) async {
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    CardComponent shown(PlayingCard card) => game.children
+        .whereType<CardComponent>()
+        .firstWhere((c) => c.card == card);
+
+    Future<void> drag(PlayingCard card) async {
+      final from = shown(card).screenBounds.centerLeft + const Offset(15, 0);
+      await tester.dragFrom(from, game.pileBounds.center - from);
       await tester.pump();
     }
 
+    await settle();
+
     // Tapping the deck is refused while a move exists.
-    await tester.tapAt(layout.deckCard(0).center);
+    await tester.tapAt(game.camera3d.project(TableGame.deckPose(1).position));
     await tester.pump();
     expect(find.text('Vous avez un mouvement valide.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
+    await settle(80);
 
-    await drag(0);
+    // A card dropped away from the pile comes back.
+    await tester.dragFrom(
+      shown(const PlayingCard(club, 9)).screenBounds.center,
+      const Offset(20, -60),
+    );
+    await settle();
+    expect(e.myHand, hasLength(2));
+
+    await drag(const PlayingCard(Suit.heart, 8));
     expect(find.text('Choisissez une couleur:'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('suit-$club')));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await settle();
     expect(e.phase, Phase.userTurn);
 
-    await drag(0);
+    await drag(const PlayingCard(club, 9));
     expect(find.text('TERMINÉ'), findsOneWidget);
     expect(find.text('Vous obtenez 4 points!'), findsOneWidget);
     await tester.tap(find.text('TERMINÉ'));
