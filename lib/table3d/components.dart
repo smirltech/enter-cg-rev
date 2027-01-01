@@ -29,25 +29,26 @@ void _onPlane(
 /// The garden of the original game, now behind the table.
 class GardenComponent extends Component with HasGameReference<TableGame> {
   @override
-  void render(Canvas canvas) {
-    final image = CardArt.garden;
-    if (image == null) return;
-    final size = game.camera3d.size;
-    // The fence and flowers should stand around the far side of the table.
-    final height = size.height * 0.62;
-    final sourceWidth = image.height * size.width / height;
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(
-        (image.width - sourceWidth) * 0.5,
-        0,
-        sourceWidth,
-        image.height.toDouble(),
-      ),
-      Rect.fromLTWH(0, 0, size.width, height),
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-  }
+  void render(Canvas canvas) => drawGarden(canvas, game.camera3d.size);
+}
+
+void drawGarden(Canvas canvas, Size size) {
+  final image = CardArt.garden;
+  if (image == null) return;
+  // The fence and flowers should stand around the far side of the table.
+  final height = size.height * 0.62;
+  final sourceWidth = image.height * size.width / height;
+  canvas.drawImageRect(
+    image,
+    Rect.fromLTWH(
+      (image.width - sourceWidth) * 0.5,
+      0,
+      sourceWidth,
+      image.height.toDouble(),
+    ),
+    Rect.fromLTWH(0, 0, size.width, height),
+    Paint()..filterQuality = FilterQuality.medium,
+  );
 }
 
 /// The wooden table with its cloth.
@@ -93,8 +94,9 @@ class TableTopComponent extends Component with HasGameReference<TableGame> {
     ..strokeWidth = 0.03;
 
   @override
-  void render(Canvas canvas) {
-    final camera = game.camera3d;
+  void render(Canvas canvas) => draw(canvas, game.camera3d);
+
+  static void draw(Canvas canvas, TableCamera camera) {
     _onPlane(canvas, camera, _below, () {
       canvas.drawRRect(_shape(0), _side);
     });
@@ -108,8 +110,11 @@ class TableTopComponent extends Component with HasGameReference<TableGame> {
   }
 }
 
+void drawTable(Canvas canvas, TableCamera camera) =>
+    TableTopComponent.draw(canvas, camera);
+
 /// A block of cards seen from its edge.
-void _drawBlock(
+void drawBlock(
   Canvas canvas,
   TableCamera camera,
   int count,
@@ -134,7 +139,7 @@ class DeckComponent extends Component with HasGameReference<TableGame> {
     final count = game.engine.deck.length;
     if (count == 0) return;
     final camera = game.camera3d;
-    _drawBlock(canvas, camera, count, TableGame.deckPose);
+    drawBlock(canvas, camera, count, TableGame.deckPose);
     drawCard(canvas, camera, TableGame.deckPose(count - 1), null);
   }
 }
@@ -143,7 +148,7 @@ class DeckComponent extends Component with HasGameReference<TableGame> {
 /// one by one.
 class DiscardBlockComponent extends Component with HasGameReference<TableGame> {
   @override
-  void render(Canvas canvas) => _drawBlock(
+  void render(Canvas canvas) => drawBlock(
     canvas,
     game.camera3d,
     game.engine.discard.length - TableGame.looseCards,
@@ -250,9 +255,8 @@ class CardComponent extends Component with HasGameReference<TableGame> {
       text: TextSpan(
         text: '$order',
         style: const TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: 'LilitaOne',
           fontSize: 20,
-          fontWeight: FontWeight.bold,
           color: Color(0xFF3B1F0E),
         ),
       ),

@@ -12,6 +12,8 @@ class TableView {
     required this.suitWasRequested,
     required this.otherCount,
     required this.discard,
+    this.followRank,
+    this.mayRelease = false,
     this.missingSuit,
     this.missingRank,
     this.otherNewCards = 0,
@@ -25,6 +27,17 @@ class TableView {
   /// Number of cards held by the other player.
   final int otherCount;
   final List<int> discard;
+
+  /// Set after a card that ends the turn, while the same player holds others of
+  /// that rank: only those can be added.
+  final int? followRank;
+
+  /// Whether the turn can be ended without playing.
+  final bool mayRelease;
+
+  bool allows(int card) => followRank == null
+      ? fits(card, suit, rank, requested: suitWasRequested)
+      : rankOf(card) == followRank;
 
   /// Top of the pile the last time the other player had to draw: nothing they
   /// held then could be played on it.
@@ -84,22 +97,28 @@ int mostHeldSuit(List<int> hand) {
 }
 
 /// The first card of a chain that empties [hand] in one turn, if there is one:
-/// cards that keep the turn, then any last card.
+/// cards that keep the turn, then last cards of one rank.
 int? finishingCard(
   List<int> hand,
   int suit,
   int rank, {
   required bool requested,
 }) {
-  // All the cards but one must keep the turn.
-  if (hand.where((c) => !keepsTurn(c)).length > 1) return null;
+  // Only cards of the same rank can share the end of a turn.
+  final last = {
+    for (final c in hand)
+      if (!keepsTurn(c)) rankOf(c),
+  };
+  if (last.length > 1) return null;
   final left = List.of(hand);
+  var nodes = 0;
 
   bool finishes(int s, int r) {
     if (left.isEmpty) return true;
+    if (++nodes > 3000) return false;
     for (var i = 0; i < left.length; i++) {
       final c = left[i];
-      if (!fits(c, s, r) || (!keepsTurn(c) && left.length > 1)) continue;
+      if (!(last.contains(r) ? rankOf(c) == r : fits(c, s, r))) continue;
       left.removeAt(i);
       final found = finishes(suitOf(c), rankOf(c));
       left.insert(i, c);
@@ -110,7 +129,6 @@ int? finishingCard(
 
   for (final c in hand) {
     if (!fits(c, suit, rank, requested: requested)) continue;
-    if (!keepsTurn(c) && hand.length > 1) continue;
     left.remove(c);
     final found = finishes(suitOf(c), rankOf(c));
     left
@@ -119,6 +137,22 @@ int? finishingCard(
     if (found) return c;
   }
   return null;
+}
+
+/// Another card of [rank], keeping for the end the suit held most often: it is
+/// the one left on the pile.
+int? sameRankCard(List<int> hand, int rank) {
+  int? best;
+  var fewest = 99;
+  for (final c in hand) {
+    if (rankOf(c) != rank) continue;
+    final count = hand.where((o) => suitOf(o) == suitOf(c)).length;
+    if (count < fewest) {
+      best = c;
+      fewest = count;
+    }
+  }
+  return best;
 }
 
 /// A simple but sound choice: attack, keep eights and jokers for later, and
@@ -147,7 +181,15 @@ int? soundChoice(
       // Prefer cards followed by others of the same suit.
       for (final o in hand) {
         if (suitOf(o) == suitOf(c)) v++;
+        // Cards of the same rank leave together.
+        if (r != 1 && r != 2 && r != 10 && o != c && rankOf(o) == r) v += 6;
       }
+    }
+    // Playing again is worth less when nothing can follow.
+    if (keepsTurn(c) &&
+        r < 14 &&
+        !hand.any((o) => o != c && fits(o, suitOf(c), r))) {
+      v -= r == 1 ? 30 : 15;
     }
     if (v > bestValue) {
       best = c;
@@ -194,14 +236,19 @@ class HandSimulator {
       if (!view.hand.contains(c) && !view.discard.contains(c)) c,
   ];
 
+  /// The best card, or null to draw or to end the turn.
   int? bestCard() {
-    final options = [
+    final options = <int?>[
       for (final c in view.hand)
-        if (fits(c, view.suit, view.rank, requested: view.suitWasRequested)) c,
+        if (view.allows(c)) c,
     ];
     if (options.isEmpty) return null;
+    if (view.mayRelease) options.add(null);
     if (options.length == 1) return options.first;
-    return _best<int>(options, (sim, card) => sim.play(0, card));
+    return _best<int?>(
+      options,
+      (sim, card) => card == null ? sim.release() : sim.play(0, card),
+    );
   }
 
   /// After an eight already on the pile.
@@ -281,6 +328,7 @@ class _Sim {
   int suit;
   int rank;
   bool requested;
+  int? followRank;
   int player = 0;
   int? winner;
 
@@ -294,14 +342,27 @@ class _Sim {
       winner = who;
       return;
     }
-    if (rank == 8) {
-      suit = mostHeldSuit(hand);
+    player = who;
+    followRank = null;
+    if (keepsTurn(card)) {
+      for (var n = penaltyOf(card); n > 0; n--) {
+        draw(1 - who);
+      }
+    } else if (hand.any((c) => rankOf(c) == rank)) {
+      followRank = rank;
+    } else {
+      release();
+    }
+  }
+
+  /// Ends the turn of [player].
+  void release() {
+    if (rank == 8 && !requested) {
+      suit = mostHeldSuit(hands[player]);
       requested = true;
     }
-    for (var n = penaltyOf(card); n > 0; n--) {
-      draw(1 - who);
-    }
-    player = keepsTurn(card) ? who : 1 - who;
+    followRank = null;
+    player = 1 - player;
   }
 
   void draw(int who) {
@@ -319,13 +380,16 @@ class _Sim {
   /// the points won (or lost) by the computer.
   double finish() {
     for (var turn = 0; turn < 60 && winner == null; turn++) {
-      final card = soundChoice(
-        hands[player],
-        suit,
-        rank,
-        requested: requested,
-        otherCount: hands[1 - player].length,
-      );
+      final follow = followRank;
+      final card = follow != null
+          ? sameRankCard(hands[player], follow)
+          : soundChoice(
+              hands[player],
+              suit,
+              rank,
+              requested: requested,
+              otherCount: hands[1 - player].length,
+            );
       if (card == null) {
         draw(player);
         player = 1 - player;

@@ -55,6 +55,13 @@ class GameEngine {
   /// Suit asked for with an eight, null when the top card's own suit applies.
   int? requestedSuit;
 
+  /// After a card that should end the turn, while the same player holds others
+  /// of that rank: they may add those, or release the hand.
+  int? followRank;
+
+  /// Whether the player whose turn it is has already played during this turn.
+  bool _hasPlayed = false;
+
   /// The computer's card while [phase] is [Phase.oppPlaying].
   PlayingCard? movingCard;
 
@@ -92,6 +99,7 @@ class GameEngine {
     oppHand.clear();
     movingCard = null;
     requestedSuit = null;
+    followRank = null;
     penaltyLeft = 0;
     handPoints = 0;
     clearSelection();
@@ -106,20 +114,47 @@ class GameEngine {
     validRank = discard.first.rank;
     validSuit = discard.first.suit;
 
+    _hasPlayed = false;
     table.myTurn ? _giveTurnToUser() : _computerPlays();
   }
 
-  bool canPlay(PlayingCard card) =>
+  bool canPlay(PlayingCard card) => phase == Phase.userTurn && _fitsNow(card);
+
+  bool _fitsNow(PlayingCard card) => followRank == null
+      ? card.canBePlayedOn(
+          rank: validRank,
+          suit: validSuit,
+          suitWasRequested: _suitWasRequested,
+        )
+      : card.rank == followRank;
+
+  /// Once a card is played, the user may keep the others for later.
+  bool get canRelease =>
       phase == Phase.userTurn &&
-      card.canBePlayedOn(
-        rank: validRank,
-        suit: validSuit,
-        suitWasRequested: _suitWasRequested,
-      );
+      !isPlayingSelection &&
+      _hasPlayed &&
+      myHand.any(_fitsNow);
+
+  /// Ends the user's turn.
+  void release() {
+    if (!canRelease) return;
+    clearSelection();
+    _endUserTurn();
+  }
+
+  void _endUserTurn() {
+    followRank = null;
+    if (validRank == Rank.requester && !_suitWasRequested) {
+      phase = Phase.choosingSuit;
+    } else {
+      _passToComputer();
+    }
+  }
 
   /// Drawing is only allowed without a matching card, an eight or a joker.
   bool get canDraw =>
       phase == Phase.userTurn &&
+      followRank == null &&
       !myHand.any(
         (c) =>
             c.suit == validSuit ||
@@ -137,15 +172,15 @@ class GameEngine {
 
     if (myHand.isEmpty) {
       _endHand();
-    } else if (card.isRequester) {
-      phase = Phase.choosingSuit;
     } else if (Rank.penalty(card.rank) > 0) {
       penaltyLeft = Rank.penalty(card.rank);
       phase = Phase.oppPenalty;
     } else if (card.rank == Rank.stopper) {
       _giveTurnToUser();
+    } else if (myHand.any((c) => c.rank == card.rank)) {
+      followRank = card.rank;
     } else {
-      _computerPlays();
+      _endUserTurn();
     }
     return true;
   }
@@ -161,12 +196,12 @@ class GameEngine {
   bool _canFollow(List<PlayingCard> before, PlayingCard card) {
     if (before.isEmpty) return canPlay(card);
     final last = before.last;
-    return last.keepsTurn &&
-        card.canBePlayedOn(
-          rank: last.rank,
-          suit: last.suit,
-          suitWasRequested: false,
-        );
+    if (!last.keepsTurn) return card.rank == last.rank;
+    return card.canBePlayedOn(
+      rank: last.rank,
+      suit: last.suit,
+      suitWasRequested: false,
+    );
   }
 
   /// Adds [card] to the selection, or takes it out.
@@ -214,7 +249,7 @@ class GameEngine {
   void requestSuit(int suit) {
     assert(phase == Phase.choosingSuit);
     validSuit = requestedSuit = suit;
-    _computerPlays();
+    _passToComputer();
   }
 
   /// Starts drawing a card. Returns false if the user holds a valid move.
@@ -235,14 +270,14 @@ class GameEngine {
         _finishComputerPlay();
       case Phase.oppDrawing:
         _draw(oppHand);
-        _giveTurnToUser();
+        _passToUser();
       case Phase.oppPenalty:
         _draw(oppHand);
         if (--penaltyLeft == 0) _giveTurnToUser();
       case Phase.userDrawing:
         _userNewCards++;
         _draw(myHand);
-        _computerPlays();
+        _passToComputer();
       case Phase.userPenalty:
         _userNewCards++;
         _draw(myHand);
@@ -278,27 +313,61 @@ class GameEngine {
         : myHand.add(myHand.removeAt(0));
   }
 
+  void _passToUser() {
+    _hasPlayed = false;
+    _giveTurnToUser();
+  }
+
+  void _passToComputer() {
+    _hasPlayed = false;
+    _computerPlays();
+  }
+
   void _giveTurnToUser() {
     table.myTurn = true;
     phase = Phase.userTurn;
   }
 
+  /// What the user could know, for computer players in their place.
+  TableView get userView => _viewOf(myHand, oppHand);
+
   /// Everything the computer may use to decide.
-  TableView get _computerView => TableView(
-    hand: [for (final c in oppHand) c.id],
-    suit: validSuit,
-    rank: validRank,
-    suitWasRequested: _suitWasRequested,
-    otherCount: myHand.length,
-    discard: [for (final c in discard.reversed) c.id],
+  TableView get _computerView => _viewOf(
+    oppHand,
+    myHand,
     missingSuit: _missingSuit,
     missingRank: _missingRank,
     otherNewCards: _userNewCards,
   );
 
+  TableView _viewOf(
+    List<PlayingCard> hand,
+    List<PlayingCard> other, {
+    int? missingSuit,
+    int? missingRank,
+    int otherNewCards = 0,
+  }) => TableView(
+    hand: [for (final c in hand) c.id],
+    suit: validSuit,
+    rank: validRank,
+    suitWasRequested: _suitWasRequested,
+    otherCount: other.length,
+    discard: [for (final c in discard.reversed) c.id],
+    followRank: followRank,
+    mayRelease: _hasPlayed && hand.any(_fitsNow),
+    missingSuit: missingSuit,
+    missingRank: missingRank,
+    otherNewCards: otherNewCards,
+  );
+
   void _computerPlays() {
     table.myTurn = false;
-    final card = Ai.choose(_computerView, table.level, _random);
+    final view = _computerView;
+    final card = Ai.choose(view, table.level, _random);
+    if (card == null && view.mayRelease) {
+      _endComputerTurn();
+      return;
+    }
     if (card == null) {
       phase = Phase.oppDrawing;
       return;
@@ -315,21 +384,29 @@ class GameEngine {
 
     if (oppHand.isEmpty) {
       _endHand();
-    } else if (card.isRequester) {
-      validSuit = requestedSuit = Ai.chooseSuitFor(
-        _computerView,
-        table.level,
-        _random,
-      );
-      _giveTurnToUser();
     } else if (Rank.penalty(card.rank) > 0) {
       penaltyLeft = Rank.penalty(card.rank);
       phase = Phase.userPenalty;
     } else if (card.rank == Rank.stopper) {
       _computerPlays();
+    } else if (oppHand.any((c) => c.rank == card.rank)) {
+      followRank = card.rank;
+      _computerPlays();
     } else {
-      _giveTurnToUser();
+      _endComputerTurn();
     }
+  }
+
+  void _endComputerTurn() {
+    followRank = null;
+    if (validRank == Rank.requester && !_suitWasRequested) {
+      validSuit = requestedSuit = Ai.chooseSuitFor(
+        _computerView,
+        table.level,
+        _random,
+      );
+    }
+    _passToUser();
   }
 
   void _putOnDiscard(PlayingCard card) {
@@ -337,6 +414,8 @@ class GameEngine {
     validRank = card.rank;
     validSuit = card.suit;
     requestedSuit = null;
+    followRank = null;
+    _hasPlayed = true;
   }
 
   /// Moves the top card to [pile]; an emptied deck is refilled with the

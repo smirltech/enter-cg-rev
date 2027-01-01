@@ -3,7 +3,7 @@
 A card game inspired by Crazy Eights, one player against the computer. This is
 the Flutter version of the Android game
 [EnterCG](https://github.com/francisnnumbi/EnterCG), written in Java in 2017.
-The pictures, sounds, texts (in French) and rules come from the original. The
+The sounds, the garden and the base rules come from the original. The
 table is now in 3D, made with [Flame](https://flame-engine.org).
 
 ## Rules
@@ -23,6 +23,16 @@ Whoever empties their hand scores the cards left to the other: face value, 10
 for a jack, queen or king, 25 for an eight, 50 for a joker. The first to reach
 the score limit (300 by default) wins the game.
 
+### Cards of the same rank
+
+They can be played together: with three 6s, the three can go during the same
+turn. The last one sets the suit to follow. Eights work the same way, and the
+suit is chosen after the last one.
+
+After any card, you may press "Passer" to keep the others for later, as long as
+you could still play. Without a playable card after an ace, a 2, a 10 or a
+joker, you draw. The computer plays by the same rules.
+
 ### Several cards at once
 
 An ace, a 2, a 10 or a joker lets you play again, so you can prepare the whole
@@ -37,20 +47,21 @@ Tap it again to take it out. "Jouer" then plays them one after the other.
 | Débutant | 4 | Still makes mistakes |
 | Intermédiaire | 5 | Gets rid of its jokers early |
 | Avancé | 6 | Attacks with its 10s and 2s (the 2017 computer) |
-| Professionnel | 7 | Keeps its eights, chains cards to finish in one turn |
-| Maître | 7 | Imagines 40 possible hands for you and plays each to the end |
+| Professionnel | 7 | Attacks, and sees when it can finish in one turn |
+| Maître | 7 | Imagines 60 possible hands for you and plays each to the end |
 | Légende | 7 | Imagines 150, and remembers what you could not play |
 
 No level sees your cards. `dart run tool/level_strength.dart` measures them
 against the same opponent. Over 700 to 10,000 hands of 7 cards each against
-"Avancé", the average result per hand was -15.6, -9.1, -3.3, -0.2, +5.9, +13.4
-and +18.1 points, from Novice to Légende.
+"Avancé", the average result per hand was -28.8, -17.1, -4.0, +0.3, +2.9, +13.8
+and +17.5 points, from Novice to Légende.
 
 ## Card packs
 
 Chosen in the options: "Casino" (a public domain deck), "Grands signes" (big
 signs, four colours, effects written on the cards) and "Original". Sources are
-in `assets/images/CREDITS.md`.
+in `assets/images/CREDITS.md`. The typefaces are Lilita One and Nunito, both under
+the SIL Open Font License.
 
 ## Run it
 
@@ -98,3 +109,7 @@ still experimental and its authors advise against using it in production.
   played like "Avancé".
 - Several cards can be selected and played in one go.
 - There are two more levels, and three card packs.
+- Cards of the same rank can be played during one turn, and a turn can be ended
+  with "Passer".
+- All the screens were redrawn around the table: cloth, wood and gold. "Aide" is
+  now a real page of rules, and the phone's back button pauses the game.

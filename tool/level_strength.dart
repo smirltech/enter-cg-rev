@@ -8,7 +8,6 @@ import 'dart:math';
 
 import 'package:enter_cg/game/ai.dart';
 import 'package:enter_cg/game/game_engine.dart';
-import 'package:enter_cg/game/hand_simulator.dart';
 import 'package:enter_cg/game/table_state.dart';
 
 typedef Result = ({double wins, double points, int slowest});
@@ -27,16 +26,10 @@ Result measure(AiLevel level, AiLevel opponent, int hands, int seed) {
     for (var step = 0; e.phase != Phase.handOver && step < 3000; step++) {
       switch (e.phase) {
         case Phase.userTurn:
-          final view = TableView(
-            hand: [for (final c in e.myHand) c.id],
-            suit: e.validSuit,
-            rank: e.validRank,
-            suitWasRequested: e.requestedSuit != null,
-            otherCount: e.oppHand.length,
-            discard: [for (final c in e.discard.reversed) c.id],
-          );
-          final card = Ai.choose(view, opponent, random);
-          if (card == null || !e.playUserCard(card)) {
+          final card = Ai.choose(e.userView, opponent, random);
+          if (card == null && e.canRelease) {
+            e.release();
+          } else if (card == null || !e.playUserCard(card)) {
             final any = e.myHand.where(e.canPlay).firstOrNull;
             any == null ? e.drawForUser() : e.playUserCard(any);
           }

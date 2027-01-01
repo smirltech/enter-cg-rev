@@ -148,6 +148,11 @@ class TableGame extends FlameGame {
 
   void chooseSuit(int suit) => _change(() => engine.requestSuit(suit));
 
+  /// The user keeps the other cards for later.
+  void release() {
+    if (_acceptsInput && engine.canRelease) _change(engine.release);
+  }
+
   void rotateHand({required bool right}) =>
       _change(() => engine.rotateHand(right: right));
 

@@ -243,12 +243,84 @@ void main() {
     });
   });
 
+  group('cards of the same rank', () {
+    test('can all be played in one turn, or kept', () {
+      final e = engineWith(
+        mine: [106, 206, 306, 109],
+        theirs: [213, 313],
+        top: 105,
+      );
+      expect(e.canRelease, isFalse);
+      e.playUserCard(c(106));
+      expect(e.phase, Phase.userTurn);
+      expect(e.followRank, 6);
+      // Only another 6 can be added, and drawing is not possible.
+      expect(e.canPlay(c(109)), isFalse);
+      expect(e.canDraw, isFalse);
+      e.playUserCard(c(206));
+      expect(e.canRelease, isTrue);
+      e.release();
+      expect(e.myHand, cards([306, 109]));
+      expect(e.validSuit, Suit.diamond);
+      expect(e.followRank, isNull);
+      expect(e.phase, isNot(Phase.userTurn));
+    });
+
+    test('can be selected together and win the hand', () {
+      final e = engineWith(mine: [101, 106, 206, 306], theirs: [213], top: 105);
+      for (final id in [101, 106, 306, 206]) {
+        expect(e.toggleSelection(c(id)), isTrue);
+      }
+      for (var i = 0; i < 4; i++) {
+        e.playNextSelected();
+      }
+      expect(e.phase, Phase.handOver);
+      expect(e.userWonHand, isTrue);
+    });
+
+    test('eights ask for the suit once, at the end', () {
+      for (final release in [true, false]) {
+        final e = engineWith(mine: [108, 208, 109], theirs: [213], top: 305);
+        e.playUserCard(c(108));
+        expect(e.phase, Phase.userTurn);
+        release ? e.release() : e.playUserCard(c(208));
+        expect(e.phase, Phase.choosingSuit);
+      }
+    });
+
+    test('the computer plays them together too', () {
+      final e = engineWith(
+        mine: [412, 104],
+        theirs: [106, 206, 313],
+        top: 105,
+        table: TableState()..level = AiLevel.advanced,
+      );
+      e.playUserCard(c(104));
+      expect(e.movingCard, c(106));
+      e.completeStep();
+      expect(e.movingCard, c(206));
+      e.completeStep();
+      expect(e.phase, Phase.userTurn);
+    });
+  });
+
+  test('the user may stop after an ace, but not before playing', () {
+    final e = engineWith(mine: [101, 103, 412], theirs: [213], top: 105);
+    expect(e.canRelease, isFalse);
+    e.playUserCard(c(101));
+    expect(e.canRelease, isTrue);
+    e.release();
+    expect(e.myHand, cards([103, 412]));
+    expect(e.phase, isNot(Phase.userTurn));
+  });
+
   test('a professional finishes in one turn when it can', () {
     expect(
       finishingCard([103, 201, 101], 100, 5, requested: false),
       isNull, // 201 must come first but does not fit
     );
     expect(finishingCard([203, 201, 101], 100, 5, requested: false), 101);
+    expect(finishingCard([103, 203, 403], 100, 5, requested: false), 103);
   });
 
   test('the best levels always choose a legal card', () {
@@ -309,7 +381,9 @@ void main() {
         switch (e.phase) {
           case Phase.userTurn:
             final playable = e.myHand.where(e.canPlay).toList();
-            if (playable.isEmpty) {
+            if (e.canRelease && random.nextInt(4) == 0) {
+              e.release();
+            } else if (playable.isEmpty) {
               expect(e.drawForUser(), isTrue);
             } else {
               e.playUserCard(playable[random.nextInt(playable.length)]);

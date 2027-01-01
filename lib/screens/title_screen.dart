@@ -1,10 +1,14 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/game_audio.dart';
 import '../services/session.dart';
+import '../table3d/menu_scene.dart';
+import '../widgets/game_ui.dart';
 import '../widgets/palette.dart';
-import '../widgets/toast.dart';
 import 'game_screen.dart';
+import 'help_screen.dart';
 import 'options_screen.dart';
 import 'stats_screen.dart';
 
@@ -27,94 +31,222 @@ class _TitleScreenState extends State<TitleScreen> {
   }
 
   Future<void> _open(Widget screen) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    await Navigator.of(context).push(gameRoute<void>(screen));
     session.audio.playMusic(Music.title);
-    session.audio.click(Click.play);
+    // The level and the scores may have changed.
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final buttons = <(String, VoidCallback)>[
-      ('Jouer', () => _open(GameScreen(session: session))),
-      ('Statistique', () => _open(StatsScreen(table: session.table))),
-      ('Configurer', () => _open(OptionsScreen(session: session))),
-      ('Aide', () => showToast(context, 'Très bientôt')),
-    ];
+    final table = session.table;
+    final started = table.myScore + table.oppScore > 0;
     return Scaffold(
-      backgroundColor: Palette.titleBackground,
+      backgroundColor: Palette.clothDark,
       body: MediaQuery.withNoTextScaling(
         child: LayoutBuilder(
-          builder: (context, box) {
-            final h = box.maxHeight;
-            return Stack(
-              children: [
-                Positioned(
-                  top: h * 0.1,
-                  left: 0,
-                  right: 0,
-                  height: h * 0.4,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Image.asset(
-                      'assets/images/cards_logo.png',
-                      width: 186,
-                      filterQuality: FilterQuality.medium,
+          builder: (context, box) => Stack(
+            children: [
+              const Positioned.fill(child: MenuScene()),
+              // Makes the buttons stand out from the cloth.
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment(0, 0.1),
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x0007331F), Color(0xE607331F)],
+                      ),
                     ),
                   ),
                 ),
-                for (final (i, (label, onTap)) in buttons.indexed)
-                  Positioned(
-                    top: h * (0.55 + 0.1 * i),
-                    left: 0,
-                    right: 0,
-                    height: h * 0.09,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: _MenuButton(label: label, onTap: onTap),
+              ),
+              Positioned(
+                top: max(
+                  MediaQuery.viewPaddingOf(context).top + 8,
+                  box.maxHeight * 0.06,
+                ),
+                left: 16,
+                right: 16,
+                height: box.maxHeight * 0.17,
+                child: const FittedBox(child: GameLogo()),
+              ),
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom:
+                    MediaQuery.viewPaddingOf(context).bottom +
+                    box.maxHeight * 0.045,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      spacing: 14,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: GameButton(
+                            height: 78,
+                            radius: 22,
+                            onPressed: () =>
+                                _open(GameScreen(session: session)),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'Jouer',
+                                  style: Fonts.display(34, color: Palette.ink),
+                                ),
+                                Text(
+                                  started
+                                      ? 'Vous ${table.myScore}, '
+                                            'Ordi ${table.oppScore}'
+                                      : 'Niveau ${table.level.label}',
+                                  style: Fonts.body(
+                                    15,
+                                    color: Palette.ink,
+                                    strong: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Row(
+                          spacing: 10,
+                          children: [
+                            _second(
+                              Icons.emoji_events_rounded,
+                              'Scores',
+                              () => StatsScreen(table: table),
+                            ),
+                            _second(
+                              Icons.tune_rounded,
+                              'Options',
+                              () => OptionsScreen(session: session),
+                            ),
+                            _second(
+                              Icons.menu_book_rounded,
+                              'Règles',
+                              () => const HelpScreen(),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-              ],
-            );
-          },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _second(IconData icon, String label, Widget Function() screen) =>
+      Expanded(
+        child: GameButton(
+          look: ButtonLook.wood,
+          height: 74,
+          radius: 18,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          onPressed: () => _open(screen()),
+          child: Column(
+            spacing: 2,
+            children: [
+              Icon(icon, size: 28, color: Palette.gold),
+              Text(label, style: Fonts.display(18)),
+            ],
+          ),
+        ),
+      );
 }
 
-class _MenuButton extends StatelessWidget {
-  const _MenuButton({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
+/// "Enter", then the two letters of the game on cards.
+class GameLogo extends StatelessWidget {
+  const GameLogo({super.key});
 
   @override
   Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 235,
-        height: 56,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Palette.buttonFill,
-          border: Border.all(color: Palette.red, width: 3),
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 35,
-            height: 1.1,
-            fontWeight: FontWeight.bold,
-            fontStyle: FontStyle.italic,
-            color: Palette.blue,
-            shadows: [Shadow(offset: Offset(1.5, 1.5), blurRadius: 1.5)],
+    label: 'Enter CG',
+    excludeSemantics: true,
+    child: Padding(
+      padding: const EdgeInsets.all(6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _Outlined('Enter', size: 74),
+          const SizedBox(width: 12),
+          Transform.rotate(
+            angle: -0.1,
+            child: const _LetterCard('C', Palette.red),
           ),
-        ),
+          Transform.translate(
+            offset: const Offset(-6, 4),
+            child: Transform.rotate(
+              angle: 0.09,
+              child: const _LetterCard('G', Color(0xFF15171C)),
+            ),
+          ),
+        ],
       ),
     ),
   );
+}
+
+class _LetterCard extends StatelessWidget {
+  const _LetterCard(this.letter, this.color);
+
+  final String letter;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 66,
+    height: 92,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(9),
+      border: Border.all(color: Palette.ink, width: 3),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x80000000),
+          offset: Offset(0, 5),
+          blurRadius: 5,
+        ),
+      ],
+    ),
+    child: Text(letter, style: Fonts.display(70, color: color)),
+  );
+}
+
+class _Outlined extends StatelessWidget {
+  const _Outlined(this.text, {required this.size});
+
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    TextStyle stroke(double width) => Fonts.display(size).copyWith(
+      color: null,
+      foreground: Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = width
+        ..color = Palette.ink,
+    );
+    return Stack(
+      children: [
+        Transform.translate(
+          offset: const Offset(0, 5),
+          child: Text(text, style: stroke(12)),
+        ),
+        Text(text, style: stroke(12)),
+        Text(text, style: Fonts.display(size, color: Palette.gold)),
+      ],
+    );
+  }
 }

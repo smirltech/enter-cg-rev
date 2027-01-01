@@ -9,13 +9,16 @@ import 'services/game_audio.dart';
 import 'services/session.dart';
 import 'services/table_store.dart';
 import 'table3d/card_art.dart';
+import 'widgets/game_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks([
-      'Roboto',
-    ], await rootBundle.loadString('assets/fonts/Roboto_LICENSE.txt'));
+    for (final font in ['LilitaOne', 'Nunito']) {
+      yield LicenseEntryWithLineBreaks([
+        font,
+      ], await rootBundle.loadString('assets/fonts/${font}_OFL.txt'));
+    }
   });
   if (!kIsWeb) {
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -49,6 +52,7 @@ class _EnterCgAppState extends State<EnterCgApp> {
   @override
   void initState() {
     super.initState();
+    uiClick = () => widget.session.audio.click(Click.play);
     _lifecycle = AppLifecycleListener(
       onHide: widget.session.audio.suspend,
       onShow: widget.session.audio.resume,
@@ -66,8 +70,8 @@ class _EnterCgAppState extends State<EnterCgApp> {
     title: 'Enter CG',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      fontFamily: 'Roboto',
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF33B5E5)),
+      fontFamily: 'Nunito',
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF14704A)),
     ),
     builder: (context, child) => Listener(
       onPointerUp: (_) {
@@ -90,7 +94,7 @@ class _PortraitFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xFF2B2B2B),
+    color: const Color(0xFF07331F),
     child: LayoutBuilder(
       builder: (context, box) => Center(
         child: SizedBox(

@@ -2,18 +2,19 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'palette.dart';
+
 OverlayEntry? _current;
 Timer? _timer;
 
-/// A short message, [bottom] above the edge of the screen, like an Android toast.
+/// A short message, [bottom] above the edge of the screen, on a slip of card.
 void showToast(
   BuildContext context,
   String message, {
   bool long = false,
   double bottom = 64,
 }) {
-  _timer?.cancel();
-  _current?.remove();
+  hideToast();
   final entry = OverlayEntry(
     builder: (_) => Positioned(
       left: 24,
@@ -22,13 +23,14 @@ void showToast(
       child: IgnorePointer(
         child: Center(
           child: Material(
-            color: const Color(0xE6323232),
-            borderRadius: BorderRadius.circular(24),
+            color: Palette.card,
+            elevation: 6,
+            borderRadius: BorderRadius.circular(14),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Text(
                 message,
-                style: const TextStyle(color: Colors.white, fontSize: 15),
+                style: Fonts.body(16, color: Palette.ink, strong: true),
               ),
             ),
           ),
@@ -42,4 +44,11 @@ void showToast(
     entry.remove();
     _current = null;
   });
+}
+
+/// Takes the message away at once, when it no longer applies.
+void hideToast() {
+  _timer?.cancel();
+  _current?.remove();
+  _current = null;
 }

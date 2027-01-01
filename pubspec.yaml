@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 4.2.0+37
+version: 4.3.0+38
 
 environment:
   sdk: ^3.14.4
@@ -48,15 +48,15 @@ flutter:
   assets:
     - assets/images/
     - assets/audio/
-    - assets/fonts/Roboto_LICENSE.txt
+    - assets/fonts/LilitaOne_OFL.txt
+    - assets/fonts/Nunito_OFL.txt
   fonts:
-    - family: Roboto
+    - family: LilitaOne
       fonts:
-        - asset: assets/fonts/Roboto-Regular.ttf
-        - asset: assets/fonts/Roboto-Italic.ttf
-          style: italic
-        - asset: assets/fonts/Roboto-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/Roboto-BoldItalic.ttf
-          weight: 700
-          style: italic
+        - asset: assets/fonts/LilitaOne-Regular.ttf
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-600.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-800.ttf
+          weight: 800

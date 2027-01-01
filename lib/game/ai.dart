@@ -10,7 +10,11 @@ enum AiLevel {
   beginner(4, 'Débutant', 'Se trompe encore de temps en temps.'),
   intermediate(5, 'Intermédiaire', 'Se débarrasse vite de ses jokers.'),
   advanced(6, 'Avancé', 'Attaque dès que possible avec ses 10 et ses 2.'),
-  professional(7, 'Professionnel', 'Garde ses 8 et enchaîne pour finir.'),
+  professional(
+    7,
+    'Professionnel',
+    'Attaque, et voit quand il peut finir en un tour.',
+  ),
   master(7, 'Maître', 'Imagine la suite de la manche avant de jouer.'),
   legend(7, 'Légende', 'Retient aussi les cartes qui vous manquent.');
 
@@ -23,34 +27,36 @@ enum AiLevel {
 
 /// The computer player. No level ever sees the player's cards.
 abstract final class Ai {
-  /// The card to play, or null when the computer must draw.
+  /// How often a level plays at random, or forgets cards it could add.
+  static double _mistakes(AiLevel level) => switch (level) {
+    AiLevel.rookie => 0.6,
+    AiLevel.beginner => 0.3,
+    _ => 0.0,
+  };
+
+  /// The card to play, or null to draw or, if allowed, to end the turn.
   static PlayingCard? choose(TableView view, AiLevel level, Random random) {
+    final follow = view.followRank;
+    if (follow != null && level.index < AiLevel.master.index) {
+      return random.nextDouble() < _mistakes(level)
+          ? null
+          : _card(sameRankCard(view.hand, follow));
+    }
     switch (level) {
       case AiLevel.master || AiLevel.legend:
         return _card(_simulator(view, level, random).bestCard());
       case AiLevel.professional:
-        return _card(
-          finishingCard(
-                view.hand,
-                view.suit,
-                view.rank,
-                requested: view.suitWasRequested,
-              ) ??
-              soundChoice(
-                view.hand,
-                view.suit,
-                view.rank,
-                requested: view.suitWasRequested,
-                otherCount: view.otherCount,
-              ),
+        final last = finishingCard(
+          view.hand,
+          view.suit,
+          view.rank,
+          requested: view.suitWasRequested,
         );
+        return last != null ? _card(last) : _attack(view);
       default:
-        final mistakes = switch (level) {
-          AiLevel.rookie => 0.6,
-          AiLevel.beginner => 0.3,
-          _ => 0.0,
-        };
-        if (random.nextDouble() < mistakes) return _anyCard(view, random);
+        if (random.nextDouble() < _mistakes(level)) {
+          return _anyCard(view, random);
+        }
         return choosePlay(
           view.hand.map(PlayingCard.fromId).toList(),
           suit: view.suit,
@@ -59,6 +65,14 @@ abstract final class Ai {
         );
     }
   }
+
+  /// Like "Avancé".
+  static PlayingCard? _attack(TableView view) => choosePlay(
+    view.hand.map(PlayingCard.fromId).toList(),
+    suit: view.suit,
+    rank: view.rank,
+    level: AiLevel.advanced,
+  );
 
   /// The suit to ask for, once the eight is on the pile.
   static int chooseSuitFor(TableView view, AiLevel level, Random random) =>
@@ -75,12 +89,12 @@ abstract final class Ai {
     Random random,
   ) => level == AiLevel.legend
       ? HandSimulator(view, random, samples: 150, remembers: true)
-      : HandSimulator(view, random, samples: 40, remembers: false);
+      : HandSimulator(view, random, samples: 60, remembers: false);
 
   static PlayingCard? _anyCard(TableView view, Random random) {
     final playable = [
       for (final c in view.hand)
-        if (fits(c, view.suit, view.rank, requested: view.suitWasRequested)) c,
+        if (view.allows(c)) c,
     ];
     return playable.isEmpty
         ? null

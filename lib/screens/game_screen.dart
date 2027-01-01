@@ -5,9 +5,11 @@ import '../game/game_engine.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
 import '../table3d/table_game.dart';
+import '../widgets/game_ui.dart';
 import '../widgets/palette.dart';
 import '../widgets/toast.dart';
 import 'game_overlays.dart';
+import 'help_screen.dart';
 
 /// The Flame table, with the scores and messages over it.
 class GameScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class _GameScreenState extends State<GameScreen> {
   late final GameEngine engine;
   late final TableGame game;
   int? _pointer;
+  bool _paused = false;
 
   Session get session => widget.session;
 
@@ -40,7 +43,11 @@ class _GameScreenState extends State<GameScreen> {
       onChanged: _onChanged,
       onPick: () => session.audio.click(Click.pick),
       onPlay: () => session.audio.click(Click.play),
-      onDrawRefused: () => _tell('Vous avez un mouvement valide.'),
+      onDrawRefused: () => _tell(
+        engine.followRank != null
+            ? 'Ajoutez une carte de même valeur, ou passez.'
+            : 'Vous pouvez jouer une carte de votre main.',
+      ),
       onSelectRefused: () => _tell(
         engine.selection.isEmpty
             ? 'Cette carte ne peut pas être jouée.'
@@ -65,6 +72,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onChanged() {
+    hideToast();
     setState(() {});
     session.save();
     session.audio.playMusic(switch (engine.phase) {
@@ -73,14 +81,36 @@ class _GameScreenState extends State<GameScreen> {
     });
   }
 
+  void _pause(bool paused) => setState(() {
+    hideToast();
+    _paused = paused;
+    game.paused = paused;
+  });
+
+  void _quit() {
+    hideToast();
+    Navigator.of(context).pop();
+  }
+
+  /// The back button of the phone opens the pause instead of losing the hand.
+  void _onBack() => engine.phase == Phase.handOver ? _quit() : _pause(!_paused);
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Palette.black,
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) _onBack();
+    },
+    child: _table(),
+  );
+
+  Widget _table() => Scaffold(
+    backgroundColor: Palette.clothDark,
     body: MediaQuery.withNoTextScaling(
       child: LayoutBuilder(
         builder: (context, box) {
           final insets = MediaQuery.viewPaddingOf(context);
-          game.bottomMargin = 42 + insets.bottom;
+          game.bottomMargin = 54 + insets.bottom;
           game.camera3d.resize(box.biggest);
           return Stack(
             children: [
@@ -109,16 +139,32 @@ class _GameScreenState extends State<GameScreen> {
                   child: GameWidget(game: game),
                 ),
               ),
-              ..._scores(box.biggest, insets),
+              ..._overlays(box.biggest, insets),
               if (engine.phase == Phase.handOver)
-                Center(
+                Positioned.fill(
                   child: HandOverPanel(
-                    message: _handOverMessage,
+                    won: engine.userWonHand,
+                    gameOver: session.table.isGameOver,
+                    points: engine.handPoints,
+                    myScore: session.table.myScore,
+                    oppScore: session.table.oppScore,
+                    limit: session.table.maxScore,
                     onContinue: game.nextHand,
+                    onQuit: _quit,
                   ),
                 ),
               if (engine.phase == Phase.choosingSuit)
                 Positioned.fill(child: SuitChooser(onChosen: game.chooseSuit)),
+              if (_paused)
+                Positioned.fill(
+                  child: PausePanel(
+                    onResume: () => _pause(false),
+                    onHelp: () =>
+                        Navigator.of(context)
+                            .push(gameRoute<void>(const HelpScreen())),
+                    onQuit: _quit,
+                  ),
+                ),
             ],
           );
         },
@@ -126,120 +172,117 @@ class _GameScreenState extends State<GameScreen> {
     ),
   );
 
-  String get _handOverMessage {
+  /// Everything drawn flat over the table.
+  List<Widget> _overlays(Size size, EdgeInsets insets) {
     final table = session.table;
-    if (engine.userWonHand) {
-      return table.myScore >= table.maxScore
-          ? "${table.myScore} points atteints. C'est gagné!"
-          : 'Vous obtenez ${engine.handPoints} points!';
-    }
-    return table.oppScore >= table.maxScore
-        ? "${table.oppScore} points atteints. C'est perdu!"
-        : 'Ordi obtient ${engine.handPoints} points!';
-  }
-
-  List<Widget> _scores(Size size, EdgeInsets insets) {
-    final table = session.table;
-    // Shrinks the texts a little on narrow phones so that they do not overlap.
-    final scale = (size.width / 400).clamp(0.7, 1.2);
-    final top = insets.top;
-    final bottom = insets.bottom + 8;
-    Widget chip(String text) => ScoreChip(text, scale: scale);
-    final showArrows = engine.myHand.length > TableGame.handSize;
-
+    final crowded = engine.myHand.length > TableGame.handSize;
+    final selecting = engine.selection.isNotEmpty && !engine.isPlayingSelection;
     return [
       Positioned(
-        left: 5,
-        top: top + 3,
-        child: chip('Ordi Score: ${table.oppScore}'),
-      ),
-      Positioned(
-        left: 5,
-        top: top + 33,
-        child: chip('Niveau: ${table.level.label}'),
-      ),
-      Positioned(
-        right: 5,
-        top: top + 3,
-        child: chip('Vos statistiques: ${table.winPercent}%'),
-      ),
-      Positioned(
-        right: 5,
-        top: top + 33,
+        left: 8,
+        right: 8,
+        top: insets.top + 8,
         child: Row(
           spacing: 8,
           children: [
-            chip('Gagné: ${table.wins}'),
-            chip('Perdu: ${table.losses}'),
+            IconGameButton(
+              icon: Icons.pause_rounded,
+              label: 'Pause',
+              onPressed: () => _pause(true),
+            ),
+            Expanded(
+              child: PlayerBar(
+                icon: Icons.smart_toy_rounded,
+                name: 'Ordi',
+                detail: table.level.label,
+                score: table.oppScore,
+                limit: table.maxScore,
+                active: switch (engine.phase) {
+                  Phase.oppPlaying ||
+                  Phase.oppDrawing ||
+                  Phase.userPenalty => true,
+                  _ => false,
+                },
+              ),
+            ),
           ],
         ),
       ),
       Positioned(
-        left: 5,
-        bottom: bottom,
-        child: chip('Mon Score: ${table.myScore}'),
-      ),
-      Positioned(
-        right: 5,
-        bottom: bottom,
-        child: chip('Score Limite: ${table.maxScore}'),
+        left: 8,
+        right: 8,
+        bottom: insets.bottom + 6,
+        child: PlayerBar(
+          icon: Icons.person_rounded,
+          name: 'Vous',
+          score: table.myScore,
+          limit: table.maxScore,
+          active: switch (engine.phase) {
+            Phase.userTurn || Phase.choosingSuit || Phase.oppPenalty => true,
+            _ => false,
+          },
+        ),
       ),
       Positioned(
         left: 0,
         right: 0,
         top: game.oppCountPosition.dy,
         child: IgnorePointer(
-          child: Center(child: CardCount(engine.oppHand.length, scale: scale)),
+          child: Center(child: CardCount(engine.oppHand.length)),
         ),
       ),
       Positioned(
-        left: 10,
-        right: 10,
+        left: 8,
+        right: 8,
         top: game.myHandTop - 84,
-        height: 44,
+        height: 46,
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _arrow('arrow_prev', showArrows, right: false),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    IgnorePointer(
-                      child: CardCount(engine.myHand.length, scale: scale),
-                    ),
-                    if (engine.selection.isNotEmpty &&
-                        !engine.isPlayingSelection)
-                      PlayButton(
-                        count: engine.selection.length,
-                        onPressed: game.playSelection,
-                      )
-                    else if (engine.phase == Phase.userTurn)
-                      IgnorePointer(child: chip('Votre Tour')),
-                  ],
+            _arrow(Icons.chevron_left_rounded, crowded, right: false),
+            Expanded(
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      IgnorePointer(child: CardCount(engine.myHand.length)),
+                      if (selecting)
+                        PlayButton(
+                          count: engine.selection.length,
+                          onPressed: game.playSelection,
+                        )
+                      else if (engine.phase == Phase.userTurn)
+                        IgnorePointer(
+                          child: TurnSign(followRank: engine.followRank),
+                        ),
+                      if (!selecting && engine.canRelease)
+                        GameButton(
+                          look: ButtonLook.wood,
+                          height: 46,
+                          onPressed: game.release,
+                          child: const Text('Passer'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            _arrow('arrow_next', showArrows, right: true),
+            _arrow(Icons.chevron_right_rounded, crowded, right: true),
           ],
         ),
       ),
     ];
   }
 
-  Widget _arrow(String image, bool visible, {required bool right}) =>
-      IgnorePointer(
-        ignoring: !visible,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => game.rotateHand(right: right),
-          child: SizedBox(
-            width: 48,
-            height: 36,
-            child: visible ? Image.asset('assets/images/$image.png') : null,
-          ),
-        ),
-      );
+  Widget _arrow(IconData icon, bool visible, {required bool right}) => SizedBox(
+    width: 46,
+    child: visible
+        ? IconGameButton(
+            icon: icon,
+            label: right ? 'Cartes suivantes' : 'Cartes précédentes',
+            onPressed: () => game.rotateHand(right: right),
+          )
+        : null,
+  );
 }
