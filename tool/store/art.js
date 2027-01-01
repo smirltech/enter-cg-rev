@@ -44,7 +44,7 @@ const shots = [
     512,
     512,
     stage(512, 512, letters(512 / 240, 0, 0), 'cloth'),
-    false,
+    true,
   ],
 ];
 for (const [name, k] of [
