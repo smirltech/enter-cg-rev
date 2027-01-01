@@ -1,5 +1,6 @@
 // Draws the icon and the store banner: node tool/store/art.js
-// (needs Playwright with Chromium)
+// (needs Playwright with Chromium). Google Play asks for an icon with an alpha
+// channel: convert store/icon-512.png PNG32:store/icon-512.png adds it.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
