@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:enter_cg/game/ai.dart';
+import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
+import 'package:enter_cg/game/hand_simulator.dart';
 import 'package:enter_cg/game/playing_card.dart';
 import 'package:enter_cg/game/table_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,8 +47,8 @@ void main() {
         ..level = level
         ..myTurn = true;
       final e = GameEngine(table)..startHand();
-      expect(e.myHand, hasLength(3 + level.index));
-      expect(e.oppHand, hasLength(3 + level.index));
+      expect(e.myHand, hasLength(level.startingHand));
+      expect(e.oppHand, hasLength(level.startingHand));
       expect(e.discard, hasLength(1));
       expect(e.phase, Phase.userTurn);
     }
@@ -99,7 +101,12 @@ void main() {
   });
 
   test('the computer penalises the user and plays again', () {
-    final e = engineWith(mine: [412, 104], theirs: [102, 213, 313], top: 105);
+    final e = engineWith(
+      mine: [412, 104],
+      theirs: [102, 213, 313],
+      top: 105,
+      table: TableState()..level = AiLevel.advanced,
+    );
     e.playUserCard(c(104));
     expect(e.movingCard, c(102));
     e.completeStep();
@@ -164,7 +171,8 @@ void main() {
 
   test('the saved table survives a round trip', () {
     final table = TableState()
-      ..level = AiLevel.advanced
+      ..level = AiLevel.legend
+      ..cardPack = CardPack.large
       ..maxScore = 450
       ..results = [const GameResult(id: 1, user: 0, comp: 310)];
     final copy = TableState.fromJson(
@@ -174,11 +182,116 @@ void main() {
     expect(copy.results.single.percent, isNull);
   });
 
+  test('a table saved before the card packs still opens', () {
+    final old = TableState().toJson()..remove('cardPack');
+    expect(TableState.fromJson(old).cardPack, CardPack.casino);
+  });
+
+  group('selection', () {
+    test('keeps the order, and plays it card after card', () {
+      final e = engineWith(
+        mine: [103, 101, 201, 202, 208, 412],
+        theirs: [213, 313],
+        top: 105,
+      );
+      for (final id in [101, 201, 202, 208]) {
+        expect(e.toggleSelection(c(id)), isTrue);
+      }
+      expect(e.selection, cards([101, 201, 202, 208]));
+      // An eight ends the turn: nothing can follow it, and a card that could
+      // not stand in its place is refused.
+      expect(e.toggleSelection(c(103)), isFalse);
+      expect(e.toggleSelection(c(412)), isFalse);
+
+      final played = <PlayingCard>[];
+      e.playNextSelected();
+      while (e.phase != Phase.choosingSuit) {
+        if (played.isEmpty || played.last != e.discard.first) {
+          played.add(e.discard.first);
+        }
+        e.phase == Phase.userTurn ? e.playNextSelected() : e.completeStep();
+      }
+      expect(played, cards([101, 201, 202]));
+      expect(e.discard.first, c(208));
+      expect(e.oppHand, hasLength(4));
+      expect(e.isPlayingSelection, isFalse);
+      expect(e.selection, isEmpty);
+    });
+
+    test('a card that cannot follow replaces the last one', () {
+      final e = engineWith(mine: [101, 103, 104, 412], theirs: [213], top: 105);
+      e
+        ..toggleSelection(c(101))
+        ..toggleSelection(c(103));
+      expect(e.toggleSelection(c(104)), isTrue);
+      expect(e.selection, cards([101, 104]));
+      expect(e.toggleSelection(c(412)), isFalse);
+      expect(e.selection, cards([101, 104]));
+    });
+
+    test('taking a card out drops those that no longer follow', () {
+      final e = engineWith(mine: [101, 201, 202, 203], theirs: [213], top: 105);
+      for (final id in [101, 201, 202]) {
+        e.toggleSelection(c(id));
+      }
+      e.toggleSelection(c(202));
+      expect(e.selection, cards([101, 201]));
+      e
+        ..toggleSelection(c(202))
+        ..toggleSelection(c(101));
+      expect(e.selection, isEmpty);
+    });
+  });
+
+  test('a professional finishes in one turn when it can', () {
+    expect(
+      finishingCard([103, 201, 101], 100, 5, requested: false),
+      isNull, // 201 must come first but does not fit
+    );
+    expect(finishingCard([203, 201, 101], 100, 5, requested: false), 101);
+  });
+
+  test('the best levels always choose a legal card', () {
+    final random = Random(3);
+    for (var n = 0; n < 300; n++) {
+      final deck = PlayingCard.fullDeck()..shuffle(random);
+      final ids = [for (final x in deck) x.id];
+      final top = deck[20];
+      final view = TableView(
+        hand: ids.sublist(0, 1 + n % 9),
+        suit: top.suit,
+        rank: top.rank,
+        suitWasRequested: false,
+        otherCount: 1 + n % 7,
+        discard: [top.id],
+        missingSuit: Suit.club,
+        missingRank: 4,
+        otherNewCards: n % 3,
+      );
+      bool legal(int id) => fits(id, top.suit, top.rank);
+      for (final level in [
+        AiLevel.professional,
+        AiLevel.master,
+        if (n < 60) AiLevel.legend,
+      ]) {
+        final card = Ai.choose(view, level, random);
+        expect(card == null, !view.hand.any(legal));
+        if (card != null) {
+          expect(view.hand, contains(card.id));
+          expect(legal(card.id), isTrue);
+        }
+      }
+    }
+  });
+
   test('thousands of random hands always finish with all 54 cards', () {
     final random = Random(7);
     for (var n = 0; n < 3000; n++) {
       final table = TableState()
-        ..level = AiLevel.values[n % 5]
+        // The two levels that imagine whole hands are slower: fewer of them.
+        ..level = n % 50 == 0
+            ? AiLevel.values[5 + n ~/ 50 % 2]
+            : AiLevel.values[n % 5]
         ..myTurn = n.isEven;
       final e = GameEngine(table, random: random)..startHand();
       var steps = 0;

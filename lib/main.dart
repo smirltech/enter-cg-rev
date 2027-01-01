@@ -23,8 +23,8 @@ Future<void> main() async {
   }
   final store = TableStore();
   final audio = DeviceAudio();
-  await CardArt.load();
   final table = await store.load();
+  await CardArt.load(table.cardPack);
   runApp(
     EnterCgApp(
       session: Session(table: table, store: store, audio: audio),

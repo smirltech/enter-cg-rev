@@ -1,3 +1,5 @@
+import 'package:enter_cg/game/ai.dart';
+import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
 import 'package:enter_cg/game/playing_card.dart';
 import 'package:enter_cg/game/table_state.dart';
@@ -64,12 +66,92 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('choosing a level and a card pack', (tester) async {
+    phone(tester, const Size(360, 740));
+    final s = session();
+    await tester.pumpWidget(EnterCgApp(session: s));
+    await tester.tap(find.text('Configurer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Grands signes'));
+    await tester.pump();
+    expect(s.table.cardPack, CardPack.large);
+    await tester.tap(find.byKey(const Key('level')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Légende').last);
+    await tester.pumpAndSettle();
+    expect(s.table.level, AiLevel.legend);
+    expect(find.textContaining('7 cartes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tapping cards selects them in order, then Jouer plays them', (
+    tester,
+  ) async {
+    phone(tester, const Size(320, 568));
+    final s = session();
+    final e = GameEngine(s.table);
+    const ace = PlayingCard(Suit.spade, 1);
+    const two = PlayingCard(Suit.spade, 2);
+    const nine = PlayingCard(Suit.spade, 9);
+    const other = PlayingCard(Suit.heart, 12);
+    e.myHand.addAll(const [nine, two, other, ace]);
+    e.oppHand.add(const PlayingCard(Suit.club, 3));
+    e.discard.add(const PlayingCard(Suit.spade, 5));
+    e.deck.addAll([for (var r = 3; r < 9; r++) PlayingCard(Suit.diamond, r)]);
+    e
+      ..validRank = 5
+      ..validSuit = Suit.spade;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameScreen(session: s, engine: e),
+      ),
+    );
+    final game = tester
+        .widget<GameWidget<TableGame>>(find.byType(GameWidget<TableGame>))
+        .game!;
+    Future<void> settle([int frames = 60]) async {
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    CardComponent shown(PlayingCard card) => game.children
+        .whereType<CardComponent>()
+        .firstWhere((c) => c.card == card);
+    Future<void> tapCard(PlayingCard card) async {
+      final box = shown(card).screenBounds;
+      await tester.tapAt(Offset(box.left + 14, box.center.dy));
+      await settle(8);
+    }
+
+    await settle();
+    expect(find.textContaining('Jouer'), findsNothing);
+    final low = shown(ace).screenBounds.top;
+    await tapCard(ace);
+    expect(shown(ace).screenBounds.top, lessThan(low - 5));
+    expect(find.text('Jouer'), findsOneWidget);
+    await tapCard(two);
+    await tapCard(nine);
+    expect(e.selection, [ace, two, nine]);
+    await tapCard(other);
+    expect(find.text('Cette carte ne peut pas suivre.'), findsOneWidget);
+
+    await tester.tap(find.text('Jouer (3)'));
+    await settle();
+    expect(e.myHand, [other]);
+    expect(e.discard.take(3), [nine, two, ace]);
+    expect(find.textContaining('Jouer'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await settle();
+  });
+
   testWidgets('dragging an eight to the pile, choosing a suit, winning', (
     tester,
   ) async {
     phone(tester);
     final s = session();
     final e = GameEngine(s.table);
+    s.table.level = AiLevel.advanced;
     const club = Suit.club;
     e.myHand.addAll(const [PlayingCard(Suit.heart, 8), PlayingCard(club, 9)]);
     e.oppHand.addAll(const [PlayingCard(club, 3), PlayingCard(club, 4)]);

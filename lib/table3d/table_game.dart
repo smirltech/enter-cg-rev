@@ -21,6 +21,7 @@ class TableGame extends FlameGame {
     required this.onPick,
     required this.onPlay,
     required this.onDrawRefused,
+    required this.onSelectRefused,
   });
 
   /// Cards visible at once in the player's hand.
@@ -37,6 +38,9 @@ class TableGame extends FlameGame {
   final VoidCallback onPlay;
   final VoidCallback onDrawRefused;
 
+  /// The tapped card cannot be played, or not after the selected ones.
+  final VoidCallback onSelectRefused;
+
   final TableCamera camera3d = TableCamera();
   final Map<PlayingCard, CardComponent> _cards = {};
   final Map<PlayingCard, double> _pileRolls = {};
@@ -44,6 +48,12 @@ class TableGame extends FlameGame {
 
   /// Seconds before the next automatic step.
   double _wait = 0;
+
+  /// The card under the finger. It is [_dragged] only once the finger moves:
+  /// a simple tap selects it.
+  PlayingCard? _pressed;
+  Offset _pressedAt = Offset.zero;
+  static const _dragStart = 10.0;
 
   PlayingCard? _dragged;
   Offset _finger = Offset.zero;
@@ -73,7 +83,7 @@ class TableGame extends FlameGame {
     );
   }
 
-  Pose _myPose(int index, int count) {
+  Pose _myPose(int index, int count, {bool raised = false}) {
     final w = camera3d.size.width;
     final step = w * 0.125;
     final offset = index - (count - 1) / 2;
@@ -83,7 +93,8 @@ class TableGame extends FlameGame {
       camera3d.size.height - bottomMargin - w * (0.2 - bend * bend * 0.035),
     );
     return Pose.looking(
-      camera3d.unproject(screen, 7.2 - index * 0.01),
+      camera3d.unproject(screen, 7.2 - index * 0.01) +
+          camera3d.up * (raised ? 0.24 : 0),
       normal: camera3d.forward * -1 + camera3d.up * 0.12,
       up: camera3d.up,
       roll: -bend * 0.14,
@@ -165,7 +176,18 @@ class TableGame extends FlameGame {
       _wait -= dt;
       return;
     }
-    if (_runsAlone(engine.phase)) _change(engine.completeStep);
+    if (_runsAlone(engine.phase)) {
+      _change(engine.completeStep);
+    } else if (engine.isPlayingSelection && engine.phase == Phase.userTurn) {
+      playSelection();
+    }
+  }
+
+  /// Plays the selected cards, one after the other.
+  void playSelection() {
+    if (engine.phase != Phase.userTurn || engine.selection.isEmpty) return;
+    onPlay();
+    _change(engine.playNextSelected);
   }
 
   static bool _runsAlone(Phase phase) => switch (phase) {
@@ -234,9 +256,14 @@ class TableGame extends FlameGame {
         card,
         // Cards that do not fit wait outside, on the right.
         i < handSize
-            ? _myPose(i, min(mine.length, handSize))
+            ? _myPose(
+                i,
+                min(mine.length, handSize),
+                raised: engine.selection.contains(card),
+              )
             : _myPose(handSize + 3, handSize),
         300 + i,
+        duration: engine.phase == Phase.userTurn && !dealing ? 0.2 : 0.42,
         delay: turn(i, 0),
       );
     }
@@ -264,11 +291,16 @@ class TableGame extends FlameGame {
             Phase.oppPlaying => 0.97,
             Phase.oppDrawing || Phase.userDrawing => 0.45,
             Phase.oppPenalty || Phase.userPenalty => 0.32,
+            // Lets each selected card land before the next one leaves.
+            Phase.userTurn when engine.isPlayingSelection => 0.4,
             _ => 0,
           };
   }
 
-  bool get _acceptsInput => engine.phase == Phase.userTurn && _wait <= 0;
+  bool get _acceptsInput =>
+      engine.phase == Phase.userTurn &&
+      !engine.isPlayingSelection &&
+      _wait <= 0;
 
   void pointerDown(Offset at) {
     _deckPressed = false;
@@ -276,9 +308,8 @@ class TableGame extends FlameGame {
     for (final card in engine.myHand.take(handSize).toList().reversed) {
       final component = _cards[card];
       if (component != null && component.containsScreenPoint(at)) {
-        _dragged = card;
-        _finger = at;
-        component.priority = 900;
+        _pressed = card;
+        _pressedAt = _finger = at;
         onPick();
         return;
       }
@@ -286,17 +317,34 @@ class TableGame extends FlameGame {
     _deckPressed = _deckBounds.contains(at);
   }
 
-  void pointerMove(Offset at) => _finger = at;
+  void pointerMove(Offset at) {
+    _finger = at;
+    final card = _pressed;
+    if (card == null || (at - _pressedAt).distance < _dragStart) return;
+    _pressed = null;
+    _dragged = card;
+    _cards[card]?.priority = 900;
+  }
 
   void pointerUp(Offset at) {
+    final tapped = _pressed;
     final card = _dragged;
-    _dragged = null;
-    if (card != null) {
+    _pressed = _dragged = null;
+    if (tapped != null) {
+      if (engine.toggleSelection(tapped)) {
+        _change(() {});
+      } else {
+        onSelectRefused();
+      }
+    } else if (card != null) {
       final target = pileBounds;
       final held = _cards[card]!.screenBounds;
       final onPile = target.contains(at) || target.overlaps(held);
-      if (onPile && engine.canPlay(card)) {
+      if (onPile && engine.selection.contains(card)) {
+        playSelection();
+      } else if (onPile && engine.canPlay(card)) {
         onPlay();
+        engine.clearSelection();
         _change(() => engine.playUserCard(card));
       } else {
         _arrange();
@@ -313,6 +361,7 @@ class TableGame extends FlameGame {
   }
 
   void pointerCancel() {
+    _pressed = null;
     if (_dragged == null) return;
     _dragged = null;
     _arrange();

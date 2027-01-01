@@ -58,6 +58,33 @@ class CardCount extends StatelessWidget {
   );
 }
 
+/// Plays the selected cards.
+class PlayButton extends StatelessWidget {
+  const PlayButton({super.key, required this.count, required this.onPressed});
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: onPressed,
+    style: FilledButton.styleFrom(
+      backgroundColor: Palette.gold,
+      foregroundColor: Palette.black,
+      elevation: 4,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      minimumSize: const Size(0, 42),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const TextStyle(
+        fontFamily: 'Roboto',
+        fontSize: 18,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+    child: Text(count == 1 ? 'Jouer' : 'Jouer ($count)'),
+  );
+}
+
 class SuitIcon extends StatelessWidget {
   const SuitIcon(this.suit, {super.key});
 

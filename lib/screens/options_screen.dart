@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../game/ai.dart';
+import '../game/card_pack.dart';
 import '../game/table_state.dart';
 import '../services/game_audio.dart';
 import '../services/session.dart';
+import '../table3d/card_art.dart';
 import '../widgets/palette.dart';
 import '../widgets/toast.dart';
 
@@ -82,22 +84,86 @@ class _OptionsScreenState extends State<OptionsScreen> {
             _dropDown<AiLevel>(
               key: const Key('level'),
               value: table.level,
-              items: {for (final l in AiLevel.values) l: '${l.index}'},
+              items: {for (final l in AiLevel.values) l: l.label},
               onChanged: (v) => table.level = v,
             ),
+          ),
+          Text(
+            '${table.level.description} '
+            '${table.level.startingHand} cartes au départ.',
+            style: const TextStyle(fontSize: 15),
+          ),
+          const SizedBox(height: 14),
+          const _Label('Jeu de cartes :'),
+          const SizedBox(height: 6),
+          Row(
+            spacing: 8,
+            children: [
+              for (final pack in CardPack.values)
+                Expanded(child: _packChoice(pack)),
+            ],
           ),
         ],
       ),
     ),
   );
 
+  Widget _packChoice(CardPack pack) {
+    final chosen = table.cardPack == pack;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      child: GestureDetector(
+        key: ValueKey(pack),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          setState(() => table.cardPack = pack);
+          CardArt.use(pack);
+          session.save();
+        },
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: chosen ? Palette.white : Palette.dropDown,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: chosen ? Palette.blue : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
+          child: Column(
+            spacing: 4,
+            children: [
+              AspectRatio(
+                aspectRatio: 1.15,
+                child: Image.asset(pack.preview, fit: BoxFit.contain),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  pack.label,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _line(String label, Widget control) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
       children: [
-        Flexible(child: _Label(label)),
+        _Label(label),
         const SizedBox(width: 12),
-        control,
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: control),
+        ),
       ],
     ),
   );

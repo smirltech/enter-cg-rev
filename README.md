@@ -8,7 +8,7 @@ table is now in 3D, made with [Flame](https://flame-engine.org).
 
 ## Rules
 
-Drag a card onto the pile. It must match the suit or the rank of the top card.
+Drag a card onto the pile, or tap it and press "Jouer". It must match the suit or the rank of the top card.
 Without a playable card, tap the deck to draw one, which ends your turn.
 
 | Card | Effect |
@@ -23,7 +23,34 @@ Whoever empties their hand scores the cards left to the other: face value, 10
 for a jack, queen or king, 25 for an eight, 50 for a joker. The first to reach
 the score limit (300 by default) wins the game.
 
-The level (0 to 4) sets the number of cards dealt, from 3 to 7.
+### Several cards at once
+
+An ace, a 2, a 10 or a joker lets you play again, so you can prepare the whole
+turn. Tap the cards in the order you want: each one rises and shows its place.
+Tap it again to take it out. "Jouer" then plays them one after the other.
+
+## Levels
+
+| Level | Cards | Strategy |
+| --- | --- | --- |
+| Novice | 3 | Plays any card that fits, most of the time |
+| Débutant | 4 | Still makes mistakes |
+| Intermédiaire | 5 | Gets rid of its jokers early |
+| Avancé | 6 | Attacks with its 10s and 2s (the 2017 computer) |
+| Professionnel | 7 | Keeps its eights, chains cards to finish in one turn |
+| Maître | 7 | Imagines 40 possible hands for you and plays each to the end |
+| Légende | 7 | Imagines 150, and remembers what you could not play |
+
+No level sees your cards. `dart run tool/level_strength.dart` measures them
+against the same opponent. Over 700 to 10,000 hands of 7 cards each against
+"Avancé", the average result per hand was -15.6, -9.1, -3.3, -0.2, +5.9, +13.4
+and +18.1 points, from Novice to Légende.
+
+## Card packs
+
+Chosen in the options: "Casino" (a public domain deck), "Grands signes" (big
+signs, four colours, effects written on the cards) and "Original". Sources are
+in `assets/images/CREDITS.md`.
 
 ## Run it
 
@@ -67,7 +94,7 @@ still experimental and its authors advise against using it in production.
   turn.
 - With more than seven cards, the visible ones always fit on the screen.
 - A finished game is recorded even if you leave before continuing.
-
-As in the Java version, the computer always uses the "advanced" strategy,
-whatever the level. The strategies planned for the other levels are written in
-`lib/game/ai.dart`; set `GameEngine.aiFollowsLevel` to `true` to use them.
+- The computer follows the strategy of its level. In the Java version it always
+  played like "Avancé".
+- Several cards can be selected and played in one go.
+- There are two more levels, and three card packs.

@@ -3,13 +3,14 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show decodeImageFromList;
 
+import '../game/card_pack.dart';
 import '../game/playing_card.dart';
 
 /// The pictures drawn in the 3D scene.
 abstract final class CardArt {
   static const _columns = 13;
   static const _rows = 5;
-  static const _gutter = 3.0;
+  static const _gutter = 4.0;
 
   /// Size of a card in world units.
   static const width = 1.0;
@@ -25,18 +26,30 @@ abstract final class CardArt {
     const Radius.circular(radius),
   );
 
+  static CardPack pack = CardPack.casino;
   static Image? sheet;
   static Image? garden;
   static Image? shadow;
 
-  static Future<void> load() async {
-    sheet = await _asset('cards');
-    garden = await _asset('flower_menubackground');
+  static Future<void> load(CardPack pack) async {
+    garden = await _asset('assets/images/flower_menubackground.png');
     shadow = await _softShadow();
+    await use(pack);
   }
 
-  static Future<Image> _asset(String name) async {
-    final data = await rootBundle.load('assets/images/$name.png');
+  /// Changes the drawings of the cards. The old ones stay until the new ones
+  /// are ready.
+  static Future<void> use(CardPack chosen) async {
+    pack = chosen;
+    final loaded = await _asset(chosen.sheet);
+    // Another pack may have been chosen in the meantime.
+    if (pack != chosen) return loaded.dispose();
+    sheet?.dispose();
+    sheet = loaded;
+  }
+
+  static Future<Image> _asset(String path) async {
+    final data = await rootBundle.load(path);
     return decodeImageFromList(data.buffer.asUint8List());
   }
 

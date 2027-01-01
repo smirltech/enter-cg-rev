@@ -8,6 +8,7 @@ abstract final class Palette {
   static const white = Color(0xFFFFFFFF);
   static const red = Color(0xFFFF0000);
   static const blue = Color(0xFF0000FF);
+  static const gold = Color(0xFFFFC93C);
   static const black = Color(0xFF000000);
   static const titleBackground = Color(0xFF888888);
   static const optionsBackground = Color(0xFFD5CCCB);

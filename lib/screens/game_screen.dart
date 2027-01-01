@@ -40,15 +40,22 @@ class _GameScreenState extends State<GameScreen> {
       onChanged: _onChanged,
       onPick: () => session.audio.click(Click.pick),
       onPlay: () => session.audio.click(Click.play),
-      onDrawRefused: () => showToast(
-        context,
-        'Vous avez un mouvement valide.',
-        long: true,
-        // Just above the user's cards, so as not to hide them.
-        bottom: game.camera3d.size.height - game.myHandTop + 40,
+      onDrawRefused: () => _tell('Vous avez un mouvement valide.'),
+      onSelectRefused: () => _tell(
+        engine.selection.isEmpty
+            ? 'Cette carte ne peut pas être jouée.'
+            : 'Cette carte ne peut pas suivre.',
       ),
     );
   }
+
+  /// Just above the user's cards, so as not to hide them.
+  void _tell(String message) => showToast(
+    context,
+    message,
+    long: true,
+    bottom: game.camera3d.size.height - game.myHandTop + 88,
+  );
 
   @override
   void dispose() {
@@ -147,10 +154,9 @@ class _GameScreenState extends State<GameScreen> {
         child: chip('Ordi Score: ${table.oppScore}'),
       ),
       Positioned(
-        left: 0,
-        right: 0,
-        top: top + 8,
-        child: Center(child: chip('Niveau ${table.level.index}')),
+        left: 5,
+        top: top + 33,
+        child: chip('Niveau: ${table.level.label}'),
       ),
       Positioned(
         right: 5,
@@ -189,19 +195,31 @@ class _GameScreenState extends State<GameScreen> {
       Positioned(
         left: 10,
         right: 10,
-        top: game.myHandTop - 42,
-        height: 36,
+        top: game.myHandTop - 84,
+        height: 44,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _arrow('arrow_prev', showArrows, right: false),
-            IgnorePointer(
-              child: Row(
-                spacing: 8,
-                children: [
-                  CardCount(engine.myHand.length, scale: scale),
-                  if (engine.phase == Phase.userTurn) chip('Votre Tour'),
-                ],
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    IgnorePointer(
+                      child: CardCount(engine.myHand.length, scale: scale),
+                    ),
+                    if (engine.selection.isNotEmpty &&
+                        !engine.isPlayingSelection)
+                      PlayButton(
+                        count: engine.selection.length,
+                        onPressed: game.playSelection,
+                      )
+                    else if (engine.phase == Phase.userTurn)
+                      IgnorePointer(child: chip('Votre Tour')),
+                  ],
+                ),
               ),
             ),
             _arrow('arrow_next', showArrows, right: true),

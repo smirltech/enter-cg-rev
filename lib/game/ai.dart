@@ -1,22 +1,94 @@
+import 'dart:math';
+
+import 'hand_simulator.dart';
 import 'playing_card.dart';
 
-/// Difficulty levels. Each one also fixes how many cards are dealt.
+/// Difficulty levels. Each one has its own strategy, and fixes how many cards
+/// are dealt. They are saved by index: add new ones at the end.
 enum AiLevel {
-  rookie(3),
-  beginner(4),
-  intermediate(5),
-  advanced(6),
-  professional(7);
+  rookie(3, 'Novice', 'Joue le plus souvent au hasard.'),
+  beginner(4, 'Débutant', 'Se trompe encore de temps en temps.'),
+  intermediate(5, 'Intermédiaire', 'Se débarrasse vite de ses jokers.'),
+  advanced(6, 'Avancé', 'Attaque dès que possible avec ses 10 et ses 2.'),
+  professional(7, 'Professionnel', 'Garde ses 8 et enchaîne pour finir.'),
+  master(7, 'Maître', 'Imagine la suite de la manche avant de jouer.'),
+  legend(7, 'Légende', 'Retient aussi les cartes qui vous manquent.');
 
-  const AiLevel(this.startingHand);
+  const AiLevel(this.startingHand, this.label, this.description);
 
   final int startingHand;
+  final String label;
+  final String description;
 }
 
-/// The computer player. Each level is an order of preference between groups
-/// of cards, as described in `ai_moves.txt` of the original project.
+/// The computer player. No level ever sees the player's cards.
 abstract final class Ai {
-  /// The card to play from [hand], or null when the computer must draw.
+  /// The card to play, or null when the computer must draw.
+  static PlayingCard? choose(TableView view, AiLevel level, Random random) {
+    switch (level) {
+      case AiLevel.master || AiLevel.legend:
+        return _card(_simulator(view, level, random).bestCard());
+      case AiLevel.professional:
+        return _card(
+          finishingCard(
+                view.hand,
+                view.suit,
+                view.rank,
+                requested: view.suitWasRequested,
+              ) ??
+              soundChoice(
+                view.hand,
+                view.suit,
+                view.rank,
+                requested: view.suitWasRequested,
+                otherCount: view.otherCount,
+              ),
+        );
+      default:
+        final mistakes = switch (level) {
+          AiLevel.rookie => 0.6,
+          AiLevel.beginner => 0.3,
+          _ => 0.0,
+        };
+        if (random.nextDouble() < mistakes) return _anyCard(view, random);
+        return choosePlay(
+          view.hand.map(PlayingCard.fromId).toList(),
+          suit: view.suit,
+          rank: view.rank,
+          level: level,
+        );
+    }
+  }
+
+  /// The suit to ask for, once the eight is on the pile.
+  static int chooseSuitFor(TableView view, AiLevel level, Random random) =>
+      level.index >= AiLevel.master.index
+      ? _simulator(view, level, random).bestSuit()
+      : chooseSuit(view.hand.map(PlayingCard.fromId).toList());
+
+  static PlayingCard? _card(int? id) =>
+      id == null ? null : PlayingCard.fromId(id);
+
+  static HandSimulator _simulator(
+    TableView view,
+    AiLevel level,
+    Random random,
+  ) => level == AiLevel.legend
+      ? HandSimulator(view, random, samples: 150, remembers: true)
+      : HandSimulator(view, random, samples: 40, remembers: false);
+
+  static PlayingCard? _anyCard(TableView view, Random random) {
+    final playable = [
+      for (final c in view.hand)
+        if (fits(c, view.suit, view.rank, requested: view.suitWasRequested)) c,
+    ];
+    return playable.isEmpty
+        ? null
+        : _card(playable[random.nextInt(playable.length)]);
+  }
+
+  /// The choice of the first levels: an order of preference between groups of
+  /// cards, as described in `ai_moves.txt` of the original project.
   static PlayingCard? choosePlay(
     List<PlayingCard> hand, {
     required int suit,
@@ -35,7 +107,7 @@ abstract final class Ai {
       AiLevel.beginner => [isPlain, isEight, isJoker],
       AiLevel.intermediate => [isPlain, isJoker, isEight],
       AiLevel.advanced => [isTen, isTwo, isPlain, isJoker, isEight],
-      AiLevel.professional => [isJoker, isTen, isTwo, isPlain, isEight],
+      _ => [isJoker, isTen, isTwo, isPlain, isEight],
     };
 
     for (final belongs in preferences) {

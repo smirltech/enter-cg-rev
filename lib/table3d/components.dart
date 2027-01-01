@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart' hide Matrix4, Vector3;
+import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 import 'package:vector_math/vector_math_64.dart';
 
 import '../game/playing_card.dart';
@@ -239,7 +240,37 @@ class CardComponent extends Component with HasGameReference<TableGame> {
     final onPile = !isMoving && game.isOnPile(card);
     if (pose.position.z < 2.4 && !onPile) drawShadow(canvas, camera, pose);
     drawCard(canvas, camera, pose, card);
+    final order = game.engine.selection.indexOf(card);
+    if (order >= 0) _drawOrder(canvas, camera, order + 1);
   }
+
+  /// The place of a selected card in the order of play, on a gold coin.
+  void _drawOrder(Canvas canvas, TableCamera camera, int order) {
+    final text = TextPainter(
+      text: TextSpan(
+        text: '$order',
+        style: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: Color(0xFF3B1F0E),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _onPlane(canvas, camera, pose.matrix, () {
+      canvas
+        ..translate(-0.33, -CardArt.height / 2 - 0.13)
+        ..drawCircle(Offset.zero, 0.16, Paint()..color = _coinEdge)
+        ..drawCircle(Offset.zero, 0.135, Paint()..color = _coin)
+        ..scale(0.2 / 20);
+      text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
+    });
+    text.dispose();
+  }
+
+  static const _coinEdge = Color(0xFF7A4A12);
+  static const _coin = Color(0xFFFFC93C);
 }
 
 /// The suit asked for, floating above the discard pile.
@@ -335,9 +366,13 @@ final _stem = Path()
   ..quadraticBezierTo(-0.04, 0.4, -0.03, 0.05)
   ..close();
 
-Color suitColor(int suit) => suit == Suit.heart || suit == Suit.diamond
-    ? const Color(0xFFE21B12)
-    : const Color(0xFF111111);
+/// The colour of [suit] in the chosen card pack.
+Color suitColor(int suit) => switch (suit) {
+  Suit.diamond when CardArt.pack.fourColours => const Color(0xFF1259C3),
+  Suit.club when CardArt.pack.fourColours => const Color(0xFF157A3C),
+  Suit.heart || Suit.diamond => const Color(0xFFE21B12),
+  _ => const Color(0xFF111111),
+};
 
 /// The shadow falls on the cloth, softer and further as the card rises.
 void drawShadow(

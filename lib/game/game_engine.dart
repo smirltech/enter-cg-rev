@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'ai.dart';
+import 'hand_simulator.dart';
 import 'playing_card.dart';
 import 'table_state.dart';
 
@@ -38,11 +39,6 @@ enum Phase {
 class GameEngine {
   GameEngine(this.table, {Random? random}) : _random = random ?? Random();
 
-  /// The original game always plays with the "advanced" preferences; the level
-  /// only changes the number of cards dealt. Set this to true to make the
-  /// computer follow the strategy of the chosen level instead.
-  static const aiFollowsLevel = false;
-
   final TableState table;
   final Random _random;
 
@@ -68,12 +64,25 @@ class GameEngine {
   /// Points won in the hand that just ended.
   int handPoints = 0;
 
+  /// Cards chosen by the user, in the order they will be played.
+  final List<PlayingCard> selection = [];
+
+  /// Whether the selected cards are being played one after the other.
+  bool isPlayingSelection = false;
+
+  /// What the computer learns when the user has to draw: nothing in their hand
+  /// fitted this suit and rank. Cards received later are counted apart.
+  int? _missingSuit;
+  int? _missingRank;
+  int _userNewCards = 0;
+
   bool get userWonHand => myHand.isEmpty;
 
   bool get _suitWasRequested => requestedSuit != null;
 
-  /// Shuffles and deals a new hand.
-  void startHand() {
+  /// Shuffles and deals a new hand, of [cards] cards instead of the number set
+  /// by the level if given.
+  void startHand({int? cards}) {
     deck
       ..clear()
       ..addAll(PlayingCard.fullDeck())
@@ -85,8 +94,11 @@ class GameEngine {
     requestedSuit = null;
     penaltyLeft = 0;
     handPoints = 0;
+    clearSelection();
+    _missingSuit = _missingRank = null;
+    _userNewCards = 0;
 
-    for (var i = 0; i < table.level.startingHand; i++) {
+    for (var i = 0; i < (cards ?? table.level.startingHand); i++) {
       _draw(myHand);
       _draw(oppHand);
     }
@@ -119,6 +131,8 @@ class GameEngine {
   /// Plays a card of the user's hand. Returns false if the move is illegal.
   bool playUserCard(PlayingCard card) {
     if (!canPlay(card) || !myHand.remove(card)) return false;
+    selection.remove(card);
+    if (_userNewCards > 0 && _couldNotBeHeldBefore(card)) _userNewCards--;
     _putOnDiscard(card);
 
     if (myHand.isEmpty) {
@@ -136,6 +150,67 @@ class GameEngine {
     return true;
   }
 
+  bool _couldNotBeHeldBefore(PlayingCard card) =>
+      _missingSuit != null &&
+      (card.suit == _missingSuit ||
+          card.rank == _missingRank ||
+          card.isRequester ||
+          card.isJoker);
+
+  /// Whether [card] could be played right after the cards of [before].
+  bool _canFollow(List<PlayingCard> before, PlayingCard card) {
+    if (before.isEmpty) return canPlay(card);
+    final last = before.last;
+    return last.keepsTurn &&
+        card.canBePlayedOn(
+          rank: last.rank,
+          suit: last.suit,
+          suitWasRequested: false,
+        );
+  }
+
+  /// Adds [card] to the selection, or takes it out.
+  ///
+  /// A card that cannot follow the last one takes its place if it can.
+  /// Returns false when the card has no place in the selection.
+  bool toggleSelection(PlayingCard card) {
+    if (phase != Phase.userTurn || isPlayingSelection) return false;
+    final index = selection.indexOf(card);
+    if (index >= 0) {
+      // The cards after it stay as long as they still follow each other.
+      final after = selection.sublist(index + 1);
+      selection.length = index;
+      for (final next in after) {
+        if (!_canFollow(selection, next)) break;
+        selection.add(next);
+      }
+      return true;
+    }
+    if (_canFollow(selection, card)) {
+      selection.add(card);
+      return true;
+    }
+    if (selection.isEmpty) return false;
+    final shorter = selection.sublist(0, selection.length - 1);
+    if (!_canFollow(shorter, card)) return false;
+    selection.last = card;
+    return true;
+  }
+
+  void clearSelection() {
+    selection.clear();
+    isPlayingSelection = false;
+  }
+
+  /// Plays the next selected card. Call it again each time the turn comes back
+  /// while [isPlayingSelection] is true.
+  void playNextSelected() {
+    if (selection.isEmpty) return;
+    isPlayingSelection = true;
+    if (!playUserCard(selection.first)) clearSelection();
+    if (selection.isEmpty) isPlayingSelection = false;
+  }
+
   void requestSuit(int suit) {
     assert(phase == Phase.choosingSuit);
     validSuit = requestedSuit = suit;
@@ -145,6 +220,10 @@ class GameEngine {
   /// Starts drawing a card. Returns false if the user holds a valid move.
   bool drawForUser() {
     if (!canDraw) return false;
+    clearSelection();
+    _missingSuit = validSuit;
+    _missingRank = validRank;
+    _userNewCards = 0;
     phase = Phase.userDrawing;
     return true;
   }
@@ -161,9 +240,11 @@ class GameEngine {
         _draw(oppHand);
         if (--penaltyLeft == 0) _giveTurnToUser();
       case Phase.userDrawing:
+        _userNewCards++;
         _draw(myHand);
         _computerPlays();
       case Phase.userPenalty:
+        _userNewCards++;
         _draw(myHand);
         if (--penaltyLeft == 0) _computerPlays();
       case Phase.userTurn || Phase.choosingSuit || Phase.handOver:
@@ -202,14 +283,22 @@ class GameEngine {
     phase = Phase.userTurn;
   }
 
+  /// Everything the computer may use to decide.
+  TableView get _computerView => TableView(
+    hand: [for (final c in oppHand) c.id],
+    suit: validSuit,
+    rank: validRank,
+    suitWasRequested: _suitWasRequested,
+    otherCount: myHand.length,
+    discard: [for (final c in discard.reversed) c.id],
+    missingSuit: _missingSuit,
+    missingRank: _missingRank,
+    otherNewCards: _userNewCards,
+  );
+
   void _computerPlays() {
     table.myTurn = false;
-    final card = Ai.choosePlay(
-      oppHand,
-      suit: validSuit,
-      rank: validRank,
-      level: aiFollowsLevel ? table.level : AiLevel.advanced,
-    );
+    final card = Ai.choose(_computerView, table.level, _random);
     if (card == null) {
       phase = Phase.oppDrawing;
       return;
@@ -227,7 +316,11 @@ class GameEngine {
     if (oppHand.isEmpty) {
       _endHand();
     } else if (card.isRequester) {
-      validSuit = requestedSuit = Ai.chooseSuit(oppHand);
+      validSuit = requestedSuit = Ai.chooseSuitFor(
+        _computerView,
+        table.level,
+        _random,
+      );
       _giveTurnToUser();
     } else if (Rank.penalty(card.rank) > 0) {
       penaltyLeft = Rank.penalty(card.rank);

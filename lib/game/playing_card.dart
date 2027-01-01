@@ -41,6 +41,8 @@ abstract final class Suit {
 class PlayingCard {
   const PlayingCard(this.suit, this.rank);
 
+  PlayingCard.fromId(int id) : this(id - id % 100, id % 100);
+
   final int suit;
   final int rank;
 
@@ -48,6 +50,9 @@ class PlayingCard {
 
   bool get isJoker => Rank.isJoker(rank);
   bool get isRequester => rank == Rank.requester;
+
+  /// Whether the same player goes on after this card.
+  bool get keepsTurn => rank == Rank.stopper || Rank.penalty(rank) > 0;
 
   /// Position of the face on the card sheet.
   int get sheetColumn => isJoker ? rank - 14 : rank - 1;
