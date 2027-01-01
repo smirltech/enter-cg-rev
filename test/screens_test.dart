@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:enter_cg/game/ai.dart';
+import 'package:enter_cg/game/backdrop.dart';
 import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
 import 'package:enter_cg/game/playing_card.dart';
@@ -6,7 +9,10 @@ import 'package:enter_cg/game/table_state.dart';
 import 'package:enter_cg/main.dart';
 import 'package:enter_cg/screens/game_overlays.dart';
 import 'package:enter_cg/screens/game_screen.dart';
+import 'package:enter_cg/screens/options_screen.dart';
 import 'package:enter_cg/screens/stats_screen.dart';
+import 'package:enter_cg/services/photo_store.dart';
+import 'package:enter_cg/table3d/card_art.dart';
 import 'package:enter_cg/services/game_audio.dart';
 import 'package:enter_cg/services/session.dart';
 import 'package:enter_cg/services/table_store.dart';
@@ -17,13 +23,50 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// A gallery with one picture.
+class _OnePhoto extends PhotoStore {
+  Uint8List? kept;
+  int picked = 0;
+
+  static final picture = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA'
+    'WjR9awAAAABJRU5ErkJggg==',
+  );
+
+  @override
+  Future<Uint8List?> load() async => kept;
+  @override
+  Future<Uint8List?> pick() async {
+    picked++;
+    return picture;
+  }
+
+  @override
+  Future<void> save(Uint8List photo) async => kept = photo;
+}
+
 class _NoStore extends TableStore {
   @override
   Future<void> save(TableState table) async {}
 }
 
-Session session() =>
-    Session(table: TableState(), store: _NoStore(), audio: GameAudio());
+/// Writes down what would be heard.
+class _Ears extends GameAudio {
+  final List<Sound> heard = [];
+  bool soft = false;
+
+  @override
+  void play(Sound sound) => heard.add(sound);
+  @override
+  void softenMusic(bool soft) => this.soft = soft;
+}
+
+Session session({PhotoStore? photos, GameAudio? audio}) => Session(
+  table: TableState(),
+  store: _NoStore(),
+  audio: audio ?? GameAudio(),
+  photos: photos ?? _OnePhoto(),
+);
 
 /// The menu moves all the time: pumpAndSettle would never end.
 Future<void> settleScreen(WidgetTester tester) async {
@@ -166,6 +209,96 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('choosing a background, then a photo', (tester) async {
+    phone(tester, const Size(320, 568));
+    final photos = _OnePhoto();
+    final s = session(photos: photos);
+    await tester.pumpWidget(MaterialApp(home: OptionsScreen(session: s)));
+    Future<void> choose(Backdrop backdrop) async {
+      final tile = find.byKey(ValueKey(backdrop));
+      await tester.scrollUntilVisible(tile, 100);
+      await tester.ensureVisible(tile);
+      await settleScreen(tester);
+      await tester.runAsync(() async {
+        await tester.tap(tile);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      });
+      await settleScreen(tester);
+    }
+
+    await choose(Backdrop.beach);
+    expect(s.table.backdrop, Backdrop.beach);
+    expect(CardArt.backdrop?.width, 1200);
+    await choose(Backdrop.photo);
+    expect(s.table.backdrop, Backdrop.photo);
+    expect(CardArt.backdrop?.width, 1);
+    expect(photos.kept, _OnePhoto.picture);
+    expect(find.text('Changer'), findsOneWidget);
+
+    // The photo is remembered; touching it again opens the gallery.
+    await choose(Backdrop.garden);
+    await choose(Backdrop.photo);
+    expect(photos.picked, 1);
+    await choose(Backdrop.photo);
+    expect(photos.picked, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the touched deck stays selected until its card leaves', (
+    tester,
+  ) async {
+    phone(tester);
+    final s = session();
+    final e = GameEngine(s.table);
+    e.myHand.add(const PlayingCard(Suit.club, 9));
+    e.oppHand.addAll(const [
+      PlayingCard(Suit.club, 3),
+      PlayingCard(Suit.club, 4),
+    ]);
+    e.discard.add(const PlayingCard(Suit.heart, 13));
+    e.deck.addAll([for (var r = 3; r < 8; r++) PlayingCard(Suit.diamond, r)]);
+    e
+      ..validRank = 13
+      ..validSuit = Suit.heart;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameScreen(session: s, engine: e),
+      ),
+    );
+    final game = tester
+        .widget<GameWidget<TableGame>>(find.byType(GameWidget<TableGame>))
+        .game!;
+    Future<void> settle(int frames) async {
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await settle(60);
+    final deck = game.children.whereType<DeckComponent>().single;
+    final at = game.camera3d.project(TableGame.deckPose(4).position);
+
+    // Sliding away from the deck, upwards, changes nothing.
+    final finger = await tester.startGesture(at);
+    await settle(2);
+    expect(deck.selected, isTrue);
+    await finger.moveTo(const Offset(200, 60));
+    await finger.up();
+    await settle(2);
+    expect(deck.selected, isFalse);
+    expect(e.phase, Phase.userTurn);
+
+    await tester.tapAt(at);
+    await settle(6);
+    expect(e.phase, Phase.userDrawing);
+    expect(deck.selected, isTrue);
+    expect(deck.topPose.position.y, greaterThan(0.2));
+    await settle(10);
+    expect(e.myHand, hasLength(2));
+    expect(deck.selected, isFalse);
+    await settle(60);
+  });
+
   testWidgets('tapping cards selects them in order, then Jouer plays them', (
     tester,
   ) async {
@@ -300,5 +433,82 @@ void main() {
     await tester.pump();
     expect(s.table.myScore, 4);
     expect(e.phase, Phase.userTurn);
+  });
+
+  testWidgets('each event of the game has its sound', (tester) async {
+    phone(tester, const Size(400, 800));
+    const club = Suit.club;
+    final ears = _Ears();
+    final s = session(audio: ears);
+    final e = GameEngine(s.table..myTurn = true)..startHand();
+    e.myHand
+      ..clear()
+      ..addAll(const [PlayingCard(club, 2), PlayingCard(club, 9)]);
+    e.oppHand
+      ..clear()
+      ..add(const PlayingCard(Suit.heart, 4));
+    e.discard
+      ..clear()
+      ..add(const PlayingCard(club, 5));
+    e.deck.removeWhere(
+      (c) => [...e.myHand, ...e.oppHand, ...e.discard].contains(c),
+    );
+    e
+      ..validSuit = club
+      ..validRank = 5;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameScreen(session: s, engine: e),
+      ),
+    );
+    Future<void> settle(int frames) async {
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await settle(80);
+    expect(ears.heard.first, Sound.shuffle);
+    expect(ears.heard.where((x) => x == Sound.slide), hasLength(3));
+    expect(ears.heard.last, Sound.place);
+
+    final game = tester
+        .widget<GameWidget<TableGame>>(find.byType(GameWidget<TableGame>))
+        .game!;
+    Offset at(PlayingCard card) => game.children
+        .whereType<CardComponent>()
+        .firstWhere((c) => c.card == card)
+        .screenBounds
+        .center;
+
+    // Two cards selected, the second taken out, then the attack is played.
+    ears.heard.clear();
+    await tester.tapAt(at(const PlayingCard(club, 2)));
+    await settle(8);
+    await tester.tapAt(at(const PlayingCard(club, 9)));
+    await settle(8);
+    await tester.tapAt(at(const PlayingCard(club, 9)));
+    await settle(8);
+    expect(ears.heard, [Sound.pick, Sound.pick, Sound.unpick]);
+    ears.heard.clear();
+    await tester.tap(find.textContaining('Jouer'));
+    await settle(40);
+    expect(ears.heard, [Sound.place, Sound.attack, Sound.slide, Sound.slide]);
+    expect(ears.soft, isFalse);
+
+    // The deck refuses while a card can be played.
+    ears.heard.clear();
+    await tester.tapAt(game.camera3d.project(TableGame.deckPose(30).position));
+    await settle(4);
+    expect(ears.heard, [Sound.pick, Sound.refuse]);
+
+    ears.heard.clear();
+    await tester.dragFrom(
+      at(const PlayingCard(club, 9)),
+      game.pileBounds.center - at(const PlayingCard(club, 9)),
+    );
+    await settle(20);
+    expect(ears.heard, [Sound.place, Sound.handWon]);
+    expect(ears.soft, isTrue);
   });
 }

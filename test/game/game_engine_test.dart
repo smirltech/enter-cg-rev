@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:enter_cg/game/ai.dart';
+import 'package:enter_cg/game/backdrop.dart';
 import 'package:enter_cg/game/card_pack.dart';
 import 'package:enter_cg/game/game_engine.dart';
 import 'package:enter_cg/game/hand_simulator.dart';
@@ -173,6 +174,7 @@ void main() {
     final table = TableState()
       ..level = AiLevel.legend
       ..cardPack = CardPack.large
+      ..backdrop = Backdrop.night
       ..maxScore = 450
       ..results = [const GameResult(id: 1, user: 0, comp: 310)];
     final copy = TableState.fromJson(
@@ -183,7 +185,9 @@ void main() {
   });
 
   test('a table saved before the card packs still opens', () {
-    final old = TableState().toJson()..remove('cardPack');
+    final old = TableState().toJson()
+      ..remove('cardPack')
+      ..remove('backdrop');
     expect(TableState.fromJson(old).cardPack, CardPack.casino);
   });
 

@@ -1,8 +1,10 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show decodeImageFromList;
 
+import '../game/backdrop.dart';
 import '../game/card_pack.dart';
 import '../game/playing_card.dart';
 
@@ -28,11 +30,11 @@ abstract final class CardArt {
 
   static CardPack pack = CardPack.casino;
   static Image? sheet;
-  static Image? garden;
+  static Image? backdrop;
+  static int _backdropRequest = 0;
   static Image? shadow;
 
   static Future<void> load(CardPack pack) async {
-    garden = await _asset('assets/images/flower_menubackground.png');
     shadow = await _softShadow();
     await use(pack);
   }
@@ -46,6 +48,31 @@ abstract final class CardArt {
     if (pack != chosen) return loaded.dispose();
     sheet?.dispose();
     sheet = loaded;
+  }
+
+  /// Changes what is seen behind the table. Returns false, and keeps the old
+  /// picture, when [photo] is missing or cannot be read.
+  static Future<bool> useBackdrop(Backdrop chosen, {Uint8List? photo}) async {
+    final request = ++_backdropRequest;
+    final Image loaded;
+    if (chosen == Backdrop.photo) {
+      if (photo == null) return false;
+      try {
+        loaded = await decodeImageFromList(photo);
+      } catch (e) {
+        debugPrint('Photo could not be shown: $e');
+        return false;
+      }
+    } else {
+      loaded = await _asset(chosen.asset);
+    }
+    if (request != _backdropRequest) {
+      loaded.dispose();
+      return true;
+    }
+    backdrop?.dispose();
+    backdrop = loaded;
+    return true;
   }
 
   static Future<Image> _asset(String path) async {

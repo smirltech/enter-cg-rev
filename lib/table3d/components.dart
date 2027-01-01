@@ -26,27 +26,28 @@ void _onPlane(
   canvas.restore();
 }
 
-/// The garden of the original game, now behind the table.
-class GardenComponent extends Component with HasGameReference<TableGame> {
+/// The picture behind the table.
+class BackdropComponent extends Component with HasGameReference<TableGame> {
   @override
-  void render(Canvas canvas) => drawGarden(canvas, game.camera3d.size);
+  void render(Canvas canvas) => drawBackdrop(canvas, game.camera3d.size);
 }
 
-void drawGarden(Canvas canvas, Size size) {
-  final image = CardArt.garden;
+void drawBackdrop(Canvas canvas, Size size) {
+  final image = CardArt.backdrop;
   if (image == null) return;
-  // The fence and flowers should stand around the far side of the table.
-  final height = size.height * 0.62;
-  final sourceWidth = image.height * size.width / height;
+  // It fills the upper part of the screen; the table hides the rest.
+  final target = Offset.zero & Size(size.width, size.height * 0.62);
+  final scale = max(target.width / image.width, target.height / image.height);
+  final seen = target.size / scale;
   canvas.drawImageRect(
     image,
     Rect.fromLTWH(
-      (image.width - sourceWidth) * 0.5,
-      0,
-      sourceWidth,
-      image.height.toDouble(),
+      (image.width - seen.width) / 2,
+      (image.height - seen.height) * 0.3,
+      seen.width,
+      seen.height,
     ),
-    Rect.fromLTWH(0, 0, size.width, height),
+    target,
     Paint()..filterQuality = FilterQuality.medium,
   );
 }
@@ -133,14 +134,123 @@ final _edgeLight = Paint()..color = const Color(0xFFF4F1E8);
 final _edgeDark = Paint()..color = const Color(0xFFB9B3A4);
 
 /// The deck, with one back on top.
+///
+/// Under the finger, a wave runs over the card and the cloth. The top card then
+/// stays raised, with a gold edge, until it leaves for the player's hand.
 class DeckComponent extends Component with HasGameReference<TableGame> {
+  static const _gold = Color(0xFFFFC93C);
+  static const _height = 0.3;
+  static const _waveTime = 0.75;
+
+  bool _selected = false;
+  double _lift = 0;
+  double _time = 0;
+
+  /// Seconds since the touch; negative without a wave.
+  double _wave = -1;
+  Offset _touch = Offset.zero;
+
+  bool get selected => _selected;
+
+  /// Where the next card leaves from.
+  Pose get topPose {
+    final pose = TableGame.deckPose(max(0, game.engine.deck.length - 1));
+    return Pose(pose.position + Vector3(0, _lift * _height, 0), pose.rotation);
+  }
+
+  /// [at] is the touched point, from the centre of the card, y down.
+  void select(Offset at) {
+    _selected = true;
+    _touch = at;
+    _wave = _time = 0;
+  }
+
+  void deselect() => _selected = false;
+
+  /// The selected card has left: the next one lies flat.
+  void release() {
+    _selected = false;
+    _lift = 0;
+  }
+
+  @override
+  void update(double dt) {
+    _time += dt;
+    if (_wave >= 0 && (_wave += dt) > _waveTime) _wave = -1;
+    final goal = _selected ? 1.0 : 0.0;
+    _lift += (goal - _lift) * min(1, dt * 14);
+  }
+
   @override
   void render(Canvas canvas) {
     final count = game.engine.deck.length;
     if (count == 0) return;
     final camera = game.camera3d;
-    drawBlock(canvas, camera, count, TableGame.deckPose);
-    drawCard(canvas, camera, TableGame.deckPose(count - 1), null);
+    if (_wave >= 0) _drawClothWaves(canvas, camera);
+    final raised = _lift > 0.01;
+    drawBlock(canvas, camera, raised ? count - 1 : count, TableGame.deckPose);
+    if (raised && count > 1) {
+      drawCard(canvas, camera, TableGame.deckPose(count - 2), null);
+    }
+    final top = topPose;
+    if (raised) _drawGlow(canvas, camera, top);
+    drawCard(canvas, camera, top, null);
+    if (_wave >= 0) _drawCardWave(canvas, camera, top);
+  }
+
+  /// Rings in the shape of the deck, spreading on the table.
+  void _drawClothWaves(Canvas canvas, TableCamera camera) {
+    final ground = Pose(
+      TableGame.deckPose(0).position..y = 0.003,
+      TableGame.deckPose(0).rotation,
+    );
+    _onPlane(canvas, camera, ground.matrix, () {
+      for (final delay in const [0.0, 0.18]) {
+        final t = (_wave - delay) / (_waveTime - 0.18);
+        if (t <= 0 || t >= 1) continue;
+        final spread = (1 - (1 - t) * (1 - t)) * 0.75;
+        canvas.drawRRect(
+          CardArt.outline.inflate(spread),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.07 * (1 - t) + 0.01
+            ..color = _gold.withValues(alpha: 0.8 * (1 - t)),
+        );
+      }
+    });
+  }
+
+  /// A circle growing from the finger, inside the card.
+  void _drawCardWave(Canvas canvas, TableCamera camera, Pose pose) {
+    final t = _wave / _waveTime;
+    _onPlane(canvas, camera, pose.matrix, () {
+      canvas
+        ..clipRRect(CardArt.outline)
+        ..drawCircle(
+          // The back is seen from behind: left and right are swapped.
+          Offset(-_touch.dx, _touch.dy),
+          0.15 + t * 1.8,
+          Paint()
+            ..color = const Color(0xFFFFFFFF)
+                .withValues(alpha: 0.5 * (1 - t) * (1 - t)),
+        );
+    });
+  }
+
+  void _drawGlow(Canvas canvas, TableCamera camera, Pose pose) {
+    final pulse = 0.5 + 0.5 * sin(_time * 7);
+    _onPlane(canvas, camera, pose.matrix, () {
+      for (final (size, alpha) in [
+        (0.13 + pulse * 0.05, 0.22),
+        (0.08 + pulse * 0.02, 0.4),
+        (0.04, 1.0),
+      ]) {
+        canvas.drawRRect(
+          CardArt.outline.inflate(size),
+          Paint()..color = _gold.withValues(alpha: alpha * _lift),
+        );
+      }
+    });
   }
 }
 

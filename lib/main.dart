@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'game/backdrop.dart';
 import 'screens/title_screen.dart';
 import 'services/game_audio.dart';
+import 'services/photo_store.dart';
 import 'services/session.dart';
 import 'services/table_store.dart';
 import 'table3d/card_art.dart';
@@ -27,10 +29,24 @@ Future<void> main() async {
   final store = TableStore();
   final audio = DeviceAudio();
   final table = await store.load();
+  final photos = PhotoStore();
   await CardArt.load(table.cardPack);
+  final shown = await CardArt.useBackdrop(
+    table.backdrop,
+    photo: table.backdrop == Backdrop.photo ? await photos.load() : null,
+  );
+  if (!shown) {
+    table.backdrop = Backdrop.garden;
+    await CardArt.useBackdrop(table.backdrop);
+  }
   runApp(
     EnterCgApp(
-      session: Session(table: table, store: store, audio: audio),
+      session: Session(
+        table: table,
+        store: store,
+        audio: audio,
+        photos: photos,
+      ),
     ),
   );
   await audio.init();
@@ -52,7 +68,7 @@ class _EnterCgAppState extends State<EnterCgApp> {
   @override
   void initState() {
     super.initState();
-    uiClick = () => widget.session.audio.click(Click.play);
+    uiClick = () => widget.session.audio.play(Sound.tap);
     _lifecycle = AppLifecycleListener(
       onHide: widget.session.audio.suspend,
       onShow: widget.session.audio.resume,

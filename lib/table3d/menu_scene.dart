@@ -75,7 +75,7 @@ class _ScenePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _camera.resize(size);
-    drawGarden(canvas, size);
+    drawBackdrop(canvas, size);
     drawTable(canvas, _camera);
 
     Pose deck(int i) =>

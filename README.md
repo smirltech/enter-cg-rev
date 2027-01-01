@@ -3,7 +3,7 @@
 A card game inspired by Crazy Eights, one player against the computer. This is
 the Flutter version of the Android game
 [EnterCG](https://github.com/francisnnumbi/EnterCG), written in Java in 2017.
-The sounds, the garden and the base rules come from the original. The
+The garden and the base rules come from the original. The
 table is now in 3D, made with [Flame](https://flame-engine.org).
 
 ## Rules
@@ -63,6 +63,19 @@ signs, four colours, effects written on the cards) and "Original". Sources are
 in `assets/images/CREDITS.md`. The typefaces are Lilita One and Nunito, both under
 the SIL Open Font License.
 
+## Backgrounds
+
+Also in the options: a garden, the savanna, a beach, a city at night, mountains,
+or a picture from the phone. The picture is only kept on the phone. The scenes
+are drawn by `tool/scenes/make_scenes.py`.
+
+## Sounds and music
+
+The cards are real recordings, and each event has its own sound: dealing,
+selecting, playing, drawing, an attack, a suit chosen, a refused move, a hand
+or a game won or lost. The two pieces of music were composed for the game and
+get quieter under a panel or a tune. Sources are in `assets/audio/CREDITS.md`.
+
 ## Run it
 
 Made with Flutter 3.50.4.
@@ -113,3 +126,6 @@ still experimental and its authors advise against using it in production.
   with "Passer".
 - All the screens were redrawn around the table: cloth, wood and gold. "Aide" is
   now a real page of rules, and the phone's back button pauses the game.
+- The background can be changed, even for a picture of your own.
+- The deck ripples when touched, and stays selected until its card leaves.
+- New sounds and music.

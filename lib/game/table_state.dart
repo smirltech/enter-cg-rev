@@ -1,4 +1,5 @@
 import 'ai.dart';
+import 'backdrop.dart';
 import 'card_pack.dart';
 
 /// Result of one finished game (first player to reach the score limit).
@@ -30,32 +31,45 @@ class TableState {
   factory TableState.fromJson(Map<String, dynamic> json) => TableState()
     ..myTurn = json['myTurn'] as bool
     ..level = AiLevel.values[json['level'] as int]
-    // Tables saved before version 4.2 have no pack.
+    // Tables saved before version 4.2 have no pack, and before 4.4 no backdrop.
     ..cardPack = CardPack.values[json['cardPack'] as int? ?? 0]
+    ..backdrop = Backdrop.values[json['backdrop'] as int? ?? 0]
     ..maxScore = json['maxScore'] as int
     ..wins = json['wins'] as int
     ..losses = json['losses'] as int
     ..myScore = json['myScore'] as int
     ..oppScore = json['oppScore'] as int
-    ..musicVolume = (json['musicVolume'] as num).toDouble()
-    ..clickVolume = (json['clickVolume'] as num).toDouble()
+    ..musicVolume = _volume(json['musicVolume'], old: 0.15, now: 0.5)
+    ..clickVolume = _volume(json['clickVolume'], old: 0.3, now: 0.7)
     ..results = [
       for (final r in json['results'] as List)
         GameResult.fromJson(r as Map<String, dynamic>),
     ];
+
+  /// The sounds of version 4.4 are softer than the earlier ones, so a volume
+  /// that was never changed moves to the new default.
+  static double _volume(
+    Object? saved, {
+    required double old,
+    required double now,
+  }) {
+    final volume = (saved! as num).toDouble();
+    return volume == old ? now : volume;
+  }
 
   static const maxScoreChoices = [100, 150, 200, 250, 300, 350, 400, 450, 500];
 
   bool myTurn = false;
   AiLevel level = AiLevel.rookie;
   CardPack cardPack = CardPack.casino;
+  Backdrop backdrop = Backdrop.garden;
   int maxScore = 300;
   int wins = 0;
   int losses = 0;
   int myScore = 0;
   int oppScore = 0;
-  double musicVolume = 0.15;
-  double clickVolume = 0.3;
+  double musicVolume = 0.5;
+  double clickVolume = 0.7;
   List<GameResult> results = [];
 
   bool get isGameOver => myScore >= maxScore || oppScore >= maxScore;
@@ -74,7 +88,7 @@ class TableState {
       : results.reduce((a, b) => b.diff < a.diff ? b : a);
 
   /// Clears scores and statistics, and restores the default level and limit.
-  /// Volumes and the card pack are kept.
+  /// Volumes, the card pack and the backdrop are kept.
   void reset() {
     myTurn = false;
     level = AiLevel.rookie;
@@ -87,6 +101,7 @@ class TableState {
     'myTurn': myTurn,
     'level': level.index,
     'cardPack': cardPack.index,
+    'backdrop': backdrop.index,
     'maxScore': maxScore,
     'wins': wins,
     'losses': losses,

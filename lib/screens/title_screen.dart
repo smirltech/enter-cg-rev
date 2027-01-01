@@ -27,12 +27,12 @@ class _TitleScreenState extends State<TitleScreen> {
   @override
   void initState() {
     super.initState();
-    session.audio.playMusic(Music.title);
+    session.audio.playMusic(Music.menu);
   }
 
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(gameRoute<void>(screen));
-    session.audio.playMusic(Music.title);
+    session.audio.playMusic(Music.menu);
     // The level and the scores may have changed.
     if (mounted) setState(() {});
   }

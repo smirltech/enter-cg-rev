@@ -6,7 +6,9 @@ import 'package:vector_math/vector_math_64.dart' hide Vector2;
 
 import '../game/game_engine.dart';
 import '../game/playing_card.dart';
+import '../services/game_audio.dart';
 import 'camera.dart';
+import 'card_art.dart';
 import 'components.dart';
 import 'pose.dart';
 
@@ -18,8 +20,7 @@ class TableGame extends FlameGame {
   TableGame(
     this.engine, {
     required this.onChanged,
-    required this.onPick,
-    required this.onPlay,
+    required this.onSound,
     required this.onDrawRefused,
     required this.onSelectRefused,
   });
@@ -34,8 +35,7 @@ class TableGame extends FlameGame {
 
   /// Called after every change of the game.
   final VoidCallback onChanged;
-  final VoidCallback onPick;
-  final VoidCallback onPlay;
+  final void Function(Sound sound) onSound;
   final VoidCallback onDrawRefused;
 
   /// The tapped card cannot be played, or not after the selected ones.
@@ -45,6 +45,12 @@ class TableGame extends FlameGame {
   final Map<PlayingCard, CardComponent> _cards = {};
   final Map<PlayingCard, double> _pileRolls = {};
   final Random _random = Random();
+
+  /// Sounds waiting for the cards to get there, with the seconds left.
+  final List<(double, Sound)> _sounds = [];
+
+  /// The deck is shuffled before the cards leave it.
+  static const _shuffleTime = 0.5;
 
   /// Seconds before the next automatic step.
   double _wait = 0;
@@ -58,6 +64,7 @@ class TableGame extends FlameGame {
   PlayingCard? _dragged;
   Offset _finger = Offset.zero;
   bool _deckPressed = false;
+  final DeckComponent _deck = DeckComponent();
 
   static const _thickness = 0.011;
 
@@ -110,9 +117,9 @@ class TableGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     addAll([
-      GardenComponent()..priority = 0,
+      BackdropComponent()..priority = 0,
       TableTopComponent()..priority = 1,
-      DeckComponent()..priority = 2,
+      _deck..priority = 2,
       DiscardBlockComponent()..priority = 3,
       RequestedSuitComponent()..priority = 290,
     ]);
@@ -157,14 +164,59 @@ class TableGame extends FlameGame {
       _change(() => engine.rotateHand(right: right));
 
   void _change(VoidCallback change) {
+    final top = engine.discard.firstOrNull;
+    final cards = engine.myHand.length + engine.oppHand.length;
+    final suit = engine.requestedSuit;
+    final wasFlying = engine.phase == Phase.oppPlaying;
+    final wasOver = engine.phase == Phase.handOver;
     change();
+    if (engine.discard.firstOrNull != top) {
+      // The computer's card has just landed; the user's is on its way.
+      final landing = wasFlying ? 0.0 : 0.2;
+      _sounds.add((landing, Sound.place));
+      if (engine.phase == Phase.oppPenalty ||
+          engine.phase == Phase.userPenalty) {
+        _sounds.add((landing + 0.1, Sound.attack));
+      }
+    }
+    if (engine.myHand.length + engine.oppHand.length > cards) {
+      _sounds.add((0, Sound.slide));
+    }
+    if (engine.requestedSuit != null && engine.requestedSuit != suit) {
+      _sounds.add((wasFlying ? 0.25 : 0, Sound.suit));
+    }
+    if (engine.phase == Phase.handOver && !wasOver) {
+      final won = engine.userWonHand;
+      _sounds.add((
+        0.45,
+        engine.table.isGameOver
+            ? (won ? Sound.gameWon : Sound.gameLost)
+            : (won ? Sound.handWon : Sound.handLost),
+      ));
+    }
     _arrange();
     onChanged();
+  }
+
+  void _playSounds(double dt) {
+    final due = [
+      for (final (left, sound) in _sounds)
+        if (left <= dt) sound,
+    ];
+    final later = [
+      for (final (left, sound) in _sounds)
+        if (left > dt) (left - dt, sound),
+    ];
+    _sounds
+      ..clear()
+      ..addAll(later);
+    due.forEach(onSound);
   }
 
   @override
   void update(double dt) {
     super.update(dt);
+    _playSounds(dt);
     final dragged = _cards[_dragged];
     if (dragged != null) {
       final lifted = _finger - Offset(0, camera3d.size.width * 0.1);
@@ -191,7 +243,6 @@ class TableGame extends FlameGame {
   /// Plays the selected cards, one after the other.
   void playSelection() {
     if (engine.phase != Phase.userTurn || engine.selection.isEmpty) return;
-    onPlay();
     _change(engine.playNextSelected);
   }
 
@@ -220,7 +271,12 @@ class TableGame extends FlameGame {
       var component = _cards[card];
       if (component == null) {
         // New cards come out of the deck.
-        component = CardComponent(card, deckPose(engine.deck.length));
+        final selected = _deck.selected && engine.myHand.contains(card);
+        component = CardComponent(
+          card,
+          selected ? _deck.topPose : deckPose(engine.deck.length),
+        );
+        if (selected) _deck.release();
         _cards[card] = component;
         add(component);
       }
@@ -229,7 +285,22 @@ class TableGame extends FlameGame {
       component.moveTo(pose, duration: duration, arc: arc, delay: delay);
     }
 
-    double turn(int i, int player) => dealing ? (i * 2 + player) * 0.11 : 0;
+    double turn(int i, int player) =>
+        dealing ? _shuffleTime + (i * 2 + player) * 0.11 : 0;
+
+    if (dealing) {
+      _sounds
+        ..clear()
+        ..add((0, Sound.shuffle))
+        ..addAll([
+          for (var i = 0; i < mine.length + theirs.length; i++)
+            (_shuffleTime + i * 0.11, Sound.slide),
+          (
+            _shuffleTime + (mine.length + theirs.length) * 0.11 + 0.2,
+            Sound.place,
+          ),
+        ]);
+    }
 
     // The top of the pile; the cards below are hidden by it.
     final depth = min(discard.length, looseCards);
@@ -244,7 +315,9 @@ class TableGame extends FlameGame {
         discardPose(discard.length - 1 - i, roll: roll),
         100 - i,
         duration: 0.3,
-        delay: dealing ? (mine.length + theirs.length) * 0.11 : 0,
+        delay: dealing
+            ? _shuffleTime + (mine.length + theirs.length) * 0.11
+            : 0,
       );
     }
     for (final (i, card) in theirs.indexed) {
@@ -291,10 +364,12 @@ class TableGame extends FlameGame {
     if (_dragged != null && !mine.contains(_dragged)) _dragged = null;
 
     _wait = dealing
-        ? (mine.length + theirs.length) * 0.11 + 0.5
+        ? _shuffleTime + (mine.length + theirs.length) * 0.11 + 0.5
         : switch (engine.phase) {
             Phase.oppPlaying => 0.97,
-            Phase.oppDrawing || Phase.userDrawing => 0.45,
+            Phase.oppDrawing => 0.45,
+            // Time to see the deck answer the touch.
+            Phase.userDrawing => 0.6,
             Phase.oppPenalty || Phase.userPenalty => 0.32,
             // Lets each selected card land before the next one leaves.
             Phase.userTurn when engine.isPlayingSelection => 0.4,
@@ -315,11 +390,14 @@ class TableGame extends FlameGame {
       if (component != null && component.containsScreenPoint(at)) {
         _pressed = card;
         _pressedAt = _finger = at;
-        onPick();
         return;
       }
     }
     _deckPressed = _deckBounds.contains(at);
+    if (_deckPressed) {
+      _deck.select(_onDeck(at));
+      onSound(Sound.pick);
+    }
   }
 
   void pointerMove(Offset at) {
@@ -337,8 +415,10 @@ class TableGame extends FlameGame {
     _pressed = _dragged = null;
     if (tapped != null) {
       if (engine.toggleSelection(tapped)) {
+        onSound(engine.selection.contains(tapped) ? Sound.pick : Sound.unpick);
         _change(() {});
       } else {
+        onSound(Sound.refuse);
         onSelectRefused();
       }
     } else if (card != null) {
@@ -348,18 +428,23 @@ class TableGame extends FlameGame {
       if (onPile && engine.selection.contains(card)) {
         playSelection();
       } else if (onPile && engine.canPlay(card)) {
-        onPlay();
         engine.clearSelection();
         _change(() => engine.playUserCard(card));
       } else {
         _arrange();
       }
-    } else if (_deckPressed && _deckBounds.contains(at) && _acceptsInput) {
-      if (engine.canDraw) {
-        onPick();
+    } else if (_deckPressed) {
+      // The card can also be pulled towards the hand.
+      final wanted = _deckBounds.contains(at) || at.dy > _deckBounds.bottom;
+      if (wanted && _acceptsInput && engine.canDraw) {
+        // The deck stays selected until the card leaves.
         _change(engine.drawForUser);
       } else {
-        onDrawRefused();
+        _deck.deselect();
+        if (wanted && _acceptsInput) {
+          onSound(Sound.refuse);
+          onDrawRefused();
+        }
       }
     }
     _deckPressed = false;
@@ -367,9 +452,21 @@ class TableGame extends FlameGame {
 
   void pointerCancel() {
     _pressed = null;
+    if (_deckPressed) _deck.deselect();
+    _deckPressed = false;
     if (_dragged == null) return;
     _dragged = null;
     _arrange();
+  }
+
+  /// From the centre of the deck's top card, in cards, y down.
+  Offset _onDeck(Offset at) {
+    final bounds = _bounds(deckPose(engine.deck.length));
+    final from = at - bounds.center;
+    return Offset(
+      from.dx / bounds.width * CardArt.width,
+      from.dy / bounds.height * CardArt.height,
+    );
   }
 
   Rect get pileBounds => _bounds(discardPose(engine.discard.length));

@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../game/ai.dart';
+import '../game/backdrop.dart';
 import '../game/card_pack.dart';
 import '../game/table_state.dart';
 import '../services/game_audio.dart';
@@ -26,7 +29,43 @@ class _OptionsScreenState extends State<OptionsScreen> {
   @override
   void initState() {
     super.initState();
-    session.audio.playMusic(Music.options);
+    session.audio.playMusic(Music.menu);
+    _loadPhoto();
+  }
+
+  /// The player's own background, if they chose one before.
+  Uint8List? _photo;
+
+  Future<void> _loadPhoto() async {
+    final photo = await session.photos.load();
+    if (mounted && photo != null) setState(() => _photo = photo);
+  }
+
+  Future<void> _useBackdrop(Backdrop chosen) async {
+    uiClick?.call();
+    var photo = _photo;
+    // A second touch on "Ma photo" changes the picture.
+    if (chosen == Backdrop.photo &&
+        (photo == null || table.backdrop == Backdrop.photo)) {
+      try {
+        photo = await session.photos.pick();
+      } catch (e) {
+        debugPrint('Gallery: $e');
+        if (mounted) showToast(context, "La galerie ne s'ouvre pas.");
+        return;
+      }
+      if (photo == null) return;
+    }
+    if (!await CardArt.useBackdrop(chosen, photo: photo)) {
+      if (mounted) showToast(context, 'Cette image ne peut pas être affichée.');
+      return;
+    }
+    if (chosen == Backdrop.photo && photo != _photo) {
+      await session.photos.save(photo!);
+    }
+    table.backdrop = chosen;
+    session.save();
+    if (mounted) setState(() => _photo = photo);
   }
 
   void _set(VoidCallback change) {
@@ -96,6 +135,23 @@ class _OptionsScreenState extends State<OptionsScreen> {
           well: false,
         ),
         _section(
+          'Arrière-plan',
+          Column(
+            spacing: 8,
+            children: [
+              for (var i = 0; i < Backdrop.values.length; i += 3)
+                Row(
+                  spacing: 8,
+                  children: [
+                    for (final b in Backdrop.values.skip(i).take(3))
+                      Expanded(child: _backdropChoice(b)),
+                  ],
+                ),
+            ],
+          ),
+          well: false,
+        ),
+        _section(
           'Son',
           Column(
             children: [
@@ -109,8 +165,8 @@ class _OptionsScreenState extends State<OptionsScreen> {
                 v,
               ) {
                 setState(() => table.clickVolume = v);
-                session.audio.setClickVolume(v);
-              }, onEnd: () => session.audio.click(Click.play)),
+                session.audio.setSoundVolume(v);
+              }, onEnd: () => session.audio.play(Sound.place)),
             ],
           ),
         ),
@@ -196,49 +252,54 @@ class _OptionsScreenState extends State<OptionsScreen> {
     ],
   );
 
-  Widget _packChoice(CardPack pack) {
-    final chosen = table.cardPack == pack;
-    return Semantics(
-      button: true,
-      selected: chosen,
-      child: GestureDetector(
-        key: ValueKey(pack),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          uiClick?.call();
-          _set(() => table.cardPack = pack);
-          CardArt.use(pack);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: chosen ? Palette.cloth : Palette.well,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: chosen ? Palette.gold : Palette.wellEdge,
-              width: 3,
+  Widget _packChoice(CardPack pack) => _Choice(
+    key: ValueKey(pack),
+    label: pack.label,
+    chosen: table.cardPack == pack,
+    onTap: () {
+      uiClick?.call();
+      _set(() => table.cardPack = pack);
+      CardArt.use(pack);
+    },
+    child: Padding(
+      padding: const EdgeInsets.all(3),
+      child: Image.asset(pack.preview, fit: BoxFit.contain),
+    ),
+  );
+
+  Widget _backdropChoice(Backdrop backdrop) {
+    final chosen = table.backdrop == backdrop;
+    final photo = _photo;
+    return _Choice(
+      key: ValueKey(backdrop),
+      label: backdrop == Backdrop.photo && chosen ? 'Changer' : backdrop.label,
+      chosen: chosen,
+      onTap: () => _useBackdrop(backdrop),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(7),
+        child: SizedBox.expand(
+          child: switch (backdrop) {
+            Backdrop.photo when photo == null => const ColoredBox(
+              color: Palette.cloth,
+              child: Icon(
+                Icons.add_photo_alternate_rounded,
+                color: Palette.gold,
+                size: 38,
+              ),
             ),
-          ),
-          child: Column(
-            spacing: 4,
-            children: [
-              AspectRatio(
-                aspectRatio: 1.15,
-                child: Image.asset(pack.preview, fit: BoxFit.contain),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  pack.label,
-                  style: Fonts.display(
-                    16,
-                    color: chosen ? Palette.gold : Palette.card,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            Backdrop.photo => Image.memory(
+              photo!,
+              fit: BoxFit.cover,
+              cacheWidth: 360,
+              errorBuilder: (_, _, _) => const Icon(Icons.broken_image_rounded),
+            ),
+            _ => Image.asset(
+              backdrop.asset,
+              fit: BoxFit.cover,
+              alignment: const Alignment(0, -0.5),
+              cacheWidth: 360,
+            ),
+          },
         ),
       ),
     );
@@ -288,6 +349,60 @@ class _OptionsScreenState extends State<OptionsScreen> {
         ),
       ),
     ],
+  );
+}
+
+/// A picture to choose among others.
+class _Choice extends StatelessWidget {
+  const _Choice({
+    super.key,
+    required this.label,
+    required this.chosen,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final bool chosen;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: chosen,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: chosen ? Palette.cloth : Palette.well,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: chosen ? Palette.gold : Palette.wellEdge,
+            width: 3,
+          ),
+        ),
+        child: Column(
+          spacing: 4,
+          children: [
+            AspectRatio(aspectRatio: 1.15, child: child),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: Fonts.display(
+                  16,
+                  color: chosen ? Palette.gold : Palette.card,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 

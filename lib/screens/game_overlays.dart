@@ -216,7 +216,6 @@ class SuitChooser extends StatelessWidget {
     child: GestureDetector(
       key: ValueKey('suit-$suit'),
       onTap: () {
-        uiClick?.call();
         onChosen(suit);
       },
       child: Container(

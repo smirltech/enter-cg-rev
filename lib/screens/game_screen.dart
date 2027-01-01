@@ -35,14 +35,13 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void initState() {
     super.initState();
-    session.audio.playMusic(Music.game);
+    session.audio.playMusic(Music.table);
     engine = widget.engine ?? (GameEngine(session.table)..startHand());
     session.save();
     game = TableGame(
       engine,
       onChanged: _onChanged,
-      onPick: () => session.audio.click(Click.pick),
-      onPlay: () => session.audio.click(Click.play),
+      onSound: session.audio.play,
       onDrawRefused: () => _tell(
         engine.followRank != null
             ? 'Ajoutez une carte de même valeur, ou passez.'
@@ -67,6 +66,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void dispose() {
     if (engine.phase == Phase.handOver) engine.closeHand();
+    session.audio.softenMusic(false);
     session.save();
     super.dispose();
   }
@@ -75,16 +75,20 @@ class _GameScreenState extends State<GameScreen> {
     hideToast();
     setState(() {});
     session.save();
-    session.audio.playMusic(switch (engine.phase) {
-      Phase.choosingSuit || Phase.handOver => Music.pause,
-      _ => Music.game,
-    });
+    _softenMusic();
   }
+
+  void _softenMusic() => session.audio.softenMusic(
+    _paused ||
+        engine.phase == Phase.choosingSuit ||
+        engine.phase == Phase.handOver,
+  );
 
   void _pause(bool paused) => setState(() {
     hideToast();
     _paused = paused;
     game.paused = paused;
+    _softenMusic();
   });
 
   void _quit() {
